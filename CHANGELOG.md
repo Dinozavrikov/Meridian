@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-11-30
+
 ### Added
 
 - Feed assemblies: gather a card of your own around any record in the feed or on its discussion page, holding the records of that feed linked to it directly. Only you see the assembly, and the visibility and links of the records stay as they were. The card is marked as your assembly, explains itself and can be taken apart in one action.
