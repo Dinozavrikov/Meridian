@@ -9,6 +9,7 @@ from sqlalchemy import select, func, or_, and_
 from app.core.prediction_status import CONFIRMED_PREDICTION_STATUSES
 from app.db.session import get_db
 from app.models.user import User
+from app.models.personal_core_assignment import PersonalCoreAssignment
 from app.models.entities import Hypothesis, Observation, Prediction, Worldview, Question, ScaleDef, ScaleValue, UserThinkingPattern, ResearchTask, Link, Tag, EntityTag
 from app.models.social import Lab, LabMember
 from app.core.lab_access import entity_visibility_filter
@@ -335,6 +336,7 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
         "entity_tags":  await dump_entity_tags(),
         "scale_defs":   await dump(ScaleDef),
         "scale_values": await dump(ScaleValue),
+        "feed_assemblies": await dump(PersonalCoreAssignment),
     }
     return data
 

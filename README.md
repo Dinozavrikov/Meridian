@@ -17,6 +17,7 @@ Try it: [Meridian: check an idea, then show it to people](https://miridin.com) �
 
 - **Laboratories:** a shared space around one question. Invite people, give them roles, save snapshots of where you are, and see who predicts best.
 - **Your thinking in one place:** observations, hypotheses, predictions, beliefs, questions and tasks, connected into a graph you can explore.
+- **Your own feed assemblies:** gather one card around any record with the records linked to it directly. Only you see the assembly.
 - **Honest-thinking tools:** ask "what would prove me wrong?", check whether your evidence is varied enough, separate facts from interpretations, and see how well your forecasts match reality.
 - **Nothing gets lost:** every edit has a history with undo, deleted things wait in a trash you can restore from, and you can attach files.
 - **Local AI:** translation, classification, embeddings and image description run on a local model through Ollama: on your own machine if you host Meridian yourself, and on the author's computer on the live site. No external AI service is used.
@@ -161,6 +162,7 @@ Meridian: место, где можно выяснить, правы ли вы. 
 
 - **Лаборатории:** общее пространство вокруг одного вопроса. Зовите людей, раздавайте роли, сохраняйте снимки того, где вы сейчас, и смотрите, кто точнее всех предсказывает.
 - **Ваши мысли в одном месте:** наблюдения, гипотезы, прогнозы, убеждения, вопросы и задачи, связанные в граф, по которому можно ходить.
+- **Свои сборки в ленте:** соберите вокруг любой записи карточку с записями, напрямую связанными с ней. Эту сборку видите только вы.
 - **Инструменты честного мышления:** спросить себя «что докажет, что я неправ?», проверить, достаточно ли разнообразны ваши свидетельства, отделить факты от трактовок и увидеть, насколько ваши прогнозы совпадают с реальностью.
 - **Ничего не пропадает:** у каждой правки есть история с откатом, удаленное лежит в корзине, откуда его можно вернуть, а к записям можно прикреплять файлы.
 - **Локальный ИИ:** перевод, классификация, эмбеддинги и описание изображений работают на локальной модели через Ollama: на вашем компьютере, если вы развернули Meridian у себя, и на компьютере автора на живом сайте. Внешние ИИ-сервисы не используются.

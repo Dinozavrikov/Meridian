@@ -16,6 +16,7 @@ feed.py), поэтому добавлять в него не-базовые ти
 появилось бы в графе и ленте как полноценная сущность.
 EVENT_LOGGED_MODELS = ENTITY_MODELS + типы, которые только пишутся в events
 ORM-слоем (сейчас attachment) и не участвуют в графе/ленте/уведомлениях."""
+from app.models.personal_core_assignment import PersonalCoreAssignment
 from app.models.entities import (
     Observation, Hypothesis, Prediction, Worldview, Question, ResearchTask,
     EntityAttachment, EntityTag, EntityImage, SourceDocument, EntityEmbedding,
@@ -47,6 +48,7 @@ EVENT_LOGGED_MODELS: dict[str, type] = {**ENTITY_MODELS, "attachment": EntityAtt
 # отдельной веткой в listener'е (обе стороны). См.
 # backend/docs/EVENT_LOG_AND_CLEANUP.md.
 POLYMORPHIC_CHILD_MODELS: dict[str, type] = {
+    "personal_core": PersonalCoreAssignment,
     "comment":       EntityComment,
     "comment_seen":  UserCommentSeen,
     "tag":           EntityTag,

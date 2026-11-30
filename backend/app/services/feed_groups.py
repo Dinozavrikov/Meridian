@@ -5,7 +5,8 @@
 Почему не связные компоненты: нейтральные связи «связано» склеивают всё подряд — на проде 21 из 45
 публичных записей оказались бы в одной карточке. Поэтому группа — звезда: ядро и его прямые соседи.
 Принципы:
-- Каждая запись попадает ровно в одну группу, поэтому дублей карточек быть не может.
+- В build_groups каждая запись попадает ровно в одну группу. Персональные карточки (build_personal_cores)
+  могут пересекаться с автоматическими и между собой.
 - Каждый член группы связан с ядром напрямую, тип этой связи известен (relation).
 - Связь между двумя спутниками (не через ядро) не теряется: internal.
 - Связи, ведущие в другие карточки, не теряются: outside — записи, с которыми группа связана, но
@@ -117,20 +118,17 @@ def build_groups(nodes: list[Node], edges: list[Edge]) -> list[Group]:
     return groups
 
 
-def star_around(core: Key, nodes: list[Node], edges: list[Edge]) -> Group:
-    """Карточка вокруг ОДНОЙ записи — для её страницы: ядро — она сама, члены — ВСЕ её прямые соседи среди узлов.
-    В отличие от build_groups ядро не выбирается жадно по всей ленте: запись, которая в ленте стала спутником чужой
-    карточки, на своей странице остаётся в центре (обсуждение идёт про неё). Связи между самими соседями —
-    internal; ничего не скрывается, поэтому outside пуст."""
-    by_key = {n.key: n for n in nodes}
-    if core not in by_key:
-        raise ValueError("ядро должно быть среди узлов")
+def _neighbors(by_key: dict[Key, Node], edges: list[Edge]) -> dict[Key, dict[Key, set[str]]]:
     nbrs: dict[Key, dict[Key, set[str]]] = {k: {} for k in by_key}
     for e in edges:
         if e.a == e.b or e.a not in by_key or e.b not in by_key:
             continue
         nbrs[e.a].setdefault(e.b, set()).add(e.kind)
         nbrs[e.b].setdefault(e.a, set()).add(e.kind)
+    return nbrs
+
+
+def _star(core: Key, by_key: dict[Key, Node], nbrs: dict[Key, dict[Key, set[str]]]) -> Group:
     members = sorted(nbrs[core], key=lambda k: (_prio(k[0]), -by_key[k].activity.timestamp(), k))
     member_set = set(members)
     internal = sorted((m, o, _pick_kind(nbrs[m][o])) for m in members for o in nbrs[m] if o in member_set and m < o)
@@ -139,3 +137,28 @@ def star_around(core: Key, nodes: list[Node], edges: list[Edge]) -> Group:
         core=core, members=tuple(members), activity=max(by_key[k].activity for k in keys),
         relation={m: _pick_kind(nbrs[core][m]) for m in members}, size=len(keys), outside=(), internal=tuple(internal),
     )
+
+
+def star_around(core: Key, nodes: list[Node], edges: list[Edge]) -> Group:
+    """Карточка вокруг ОДНОЙ записи — для ее страницы: ядро — она сама, члены — ВСЕ ее прямые соседи среди узлов.
+    В отличие от build_groups ядро не выбирается жадно по всей ленте: запись, которая в ленте стала спутником чужой
+    карточки, на своей странице остается в центре (обсуждение идет про нее). Связи между самими соседями —
+    internal; ничего не скрывается, поэтому outside пуст."""
+    by_key = {n.key: n for n in nodes}
+    if core not in by_key:
+        raise ValueError("ядро должно быть среди узлов")
+    return _star(core, by_key, _neighbors(by_key, edges))
+
+
+def build_personal_cores(assignments, nodes: list[Node], edges: list[Edge]) -> list[Group]:
+    """Персональные карточки вокруг назначенных пользователем ядер.
+
+    Каждое назначенное ядро, присутствующее среди узлов и имеющее хотя бы одного
+    соседа, становится отдельной карточкой через star_around. Ядра без соседей
+    (pending) и отсутствующие среди узлов не дают карточки. Автоматическая
+    группировка не вызывается и не меняется."""
+    by_key = {n.key: n for n in nodes}
+    nbrs = _neighbors(by_key, edges)
+    groups = [_star(core, by_key, nbrs) for core in sorted(set(assignments)) if nbrs.get(core)]
+    groups.sort(key=lambda g: (g.activity, g.core), reverse=True)
+    return groups

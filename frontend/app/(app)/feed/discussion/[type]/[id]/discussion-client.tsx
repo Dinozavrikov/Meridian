@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n/useT"
 import { theme } from "@/lib/theme"
 import { safeEntityHref } from "@/lib/entity-routes"
 import { FeedGroupCard } from "@/components/feed/feed-group-card"
+import { api } from "@/lib/api"
 import { FeedStyles } from "@/components/feed/feed-styles"
 import { DiscussionPanel } from "@/components/discussion/discussion-panel"
 import type { FeedGroup } from "@/lib/feed-groups"
@@ -20,14 +21,22 @@ export function DiscussionClient({ type, id, initialGroup }: { type: string; id:
   const entityId = Number(id)
   const t = useT()
 
-  const { data: group, isLoading } = useQuery({
+  const { data: group, isLoading, dataUpdatedAt } = useQuery({
     queryKey: ["feed", "group-entity", type, entityId],   // под префиксом "feed": новый комментарий обновляет и счетчик
     queryFn: () => feedApi.groupEntity(type, entityId),
     retry: false,
     initialData: initialGroup ?? undefined,
     initialDataUpdatedAt: 0,   // серверные данные анонимные: показать сразу, но тут же перезапросить с правами человека
   })
+  // initialGroup отрисован анонимно (сервером). Пока не пришел ответ группы с правами зрителя,
+  // действия по этим данным ни у ядра, ни у участников не показываются. Текст записи остается видимым.
+  const viewerReady = dataUpdatedAt > 0   // серверные начальные данные помечены временем 0
   const owner = group?.core?.author_username as string | undefined
+  const { data: pcState } = useQuery({
+    queryKey: ["personal-core", type, entityId],
+    queryFn: () => api.get(`/api/v1/personal-cores/${type}/${entityId}`).then(r => r.data),
+    retry: false,
+  })
 
   return (
     <PageShell>
@@ -43,9 +52,10 @@ export function DiscussionClient({ type, id, initialGroup }: { type: string; id:
             <div style={{ height: 140, borderRadius: 14, background: theme.bg1, border: `1px solid ${theme.ln1}`, marginBottom: 22 }} />
           ) : group ? (
             <>
-              <FeedGroupCard group={group} full />
-              <DiscussionPanel type={type} entityId={entityId} ownerUsername={owner} notesHref={safeEntityHref(type, entityId)} inLab={!!group.core?.lab_id} />
-            </>
+               <FeedGroupCard group={group} full context="page" viewerReady={viewerReady}
+                 coreState={pcState ? { isPersonalCore: pcState.is_personal_core, hasLinks: group.core?.has_links } : null} />
+               <DiscussionPanel type={type} entityId={entityId} ownerUsername={owner} notesHref={safeEntityHref(type, entityId)} inLab={!!group.core?.lab_id} />
+             </>
           ) : (
             <div style={{ fontSize: 13, color: theme.tx4, marginBottom: 22 }}>{t("discussion.notFound")}</div>
           )}

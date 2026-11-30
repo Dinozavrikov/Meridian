@@ -64,6 +64,7 @@ export function LinkExistingModal({
   const refresh = () => {
     qc.invalidateQueries({ queryKey: invalidateKey ?? ["related", entityType, entityId] })
     qc.invalidateQueries({ queryKey: ["entity-link-history"] })
+    qc.invalidateQueries({ queryKey: ["feed"] })   // состав карточек ленты зависит от связей
   }
   const addLink = useMutation({
     mutationFn: async ({ toType, toId }: { toType: string; toId: number }) => {

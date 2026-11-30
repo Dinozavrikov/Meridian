@@ -20,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.social import Lab
 from app.models.user import User
-from sqlalchemy import select
 
 from app.models.entities import EntityTag, PredictionCalibrationResidue, Tag
 from app.services.events import emit_event

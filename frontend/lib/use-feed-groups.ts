@@ -1,5 +1,5 @@
 "use client"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query"
 import { feedApi } from "@/lib/api"
 import { scopeKey, type FeedScope } from "@/lib/feed-scope"
@@ -8,10 +8,10 @@ import { FEED_PAGE_SIZE, hasNewerActivity, mergeGroups, type FeedGroupsPage, typ
 const PAGE_SIZE = FEED_PAGE_SIZE
 export const PEEK_INTERVAL_MS = 30_000
 
-export interface FeedFilter { type: string | null; topic: string | null }
+export interface FeedFilter { type: string | null; topic: string | null; mine?: boolean }
 
 function fetchGroups(scope: FeedScope, filter: FeedFilter, page: number, pageSize: number): Promise<FeedGroupsPage> {
-  const params = { page, pageSize, types: filter.type ? [filter.type] : undefined, topic: filter.topic ?? undefined }
+  const params = { page, pageSize, types: filter.type ? [filter.type] : undefined, topic: filter.topic ?? undefined, mine: filter.mine || undefined }
   return scope.type === "public" ? feedApi.groupsPublic(params) : feedApi.groupsLab(scope.labId, params)
 }
 
@@ -20,12 +20,12 @@ function fetchGroups(scope: FeedScope, filter: FeedFilter, page: number, pageSiz
 export function useFeedGroups(scope: FeedScope, filter: FeedFilter, initialPage?: FeedGroupsPage | null) {
   const qc = useQueryClient()
   const sk = scopeKey(scope)
-  const key = ["feed", "groups", sk, filter.type, filter.topic] as const
+  const key = ["feed", "groups", sk, filter.type, filter.topic, !!filter.mine] as const
 
   const query = useInfiniteQuery({
     queryKey: key,
     initialPageParam: 1,
-    initialData: (initialPage && !filter.type && !filter.topic ? { pages: [initialPage], pageParams: [1] } : undefined) as InfiniteData<FeedGroupsPage, number> | undefined,
+    initialData: (initialPage && !filter.type && !filter.topic && !filter.mine ? { pages: [initialPage], pageParams: [1] } : undefined) as InfiniteData<FeedGroupsPage, number> | undefined,
     queryFn: ({ pageParam }) => fetchGroups(scope, filter, pageParam, PAGE_SIZE),
     getNextPageParam: (last: FeedGroupsPage) => (last.page < last.total_pages ? last.page + 1 : undefined),
   })
@@ -33,7 +33,7 @@ export function useFeedGroups(scope: FeedScope, filter: FeedFilter, initialPage?
   // Тихая проверка новизны: раз в полминуты запрашивается ТОЛЬКО верхняя карточка (карточки идут по активности).
   // Вставлять новое в уже показанный список нельзя — запись может принадлежать карточке из середины.
   const peek = useQuery({
-    queryKey: ["feed", "groups-peek", sk, filter.type, filter.topic] as const,
+    queryKey: ["feed", "groups-peek", sk, filter.type, filter.topic, !!filter.mine] as const,
     queryFn: () => fetchGroups(scope, filter, 1, 1),
     enabled: query.isSuccess,
     refetchInterval: PEEK_INTERVAL_MS,
@@ -49,7 +49,15 @@ export function useFeedGroups(scope: FeedScope, filter: FeedFilter, initialPage?
     meta.current = {
       typeCounts: pages[0].type_counts,
       topics: pages[0].topics,
-      allTotal: !filter.type && !filter.topic ? pages[0].total : meta.current.allTotal,
+      allTotal: !filter.type && !filter.topic && !filter.mine ? pages[0].total : meta.current.allTotal,
+    }
+  }
+  // Счетчики назначений тоже держим, пока грузится новая выборка, но в состоянии: ref во время рендера читать нельзя.
+  const [assemblies, setAssemblies] = useState({ mine: 0, waiting: 0, outside: 0 })
+  if (pages[0]) {
+    const mine = pages[0].mine_count ?? 0, waiting = pages[0].waiting_count ?? 0, outside = pages[0].outside_count ?? 0
+    if (mine !== assemblies.mine || waiting !== assemblies.waiting || outside !== assemblies.outside) {
+      setAssemblies({ mine, waiting, outside })
     }
   }
   const hasNew = query.isSuccess && hasNewerActivity(groups[0]?.activity ?? null, peek.data?.groups[0]?.activity ?? null)
@@ -60,6 +68,7 @@ export function useFeedGroups(scope: FeedScope, filter: FeedFilter, initialPage?
     typeCounts: meta.current.typeCounts,
     topics: meta.current.topics,
     allTotal: meta.current.allTotal,
+    assemblies,
     total: pages[0]?.total ?? 0,
     hasNew,
     /** Сбрасывает ленту к первой странице (прежняя прокрутка и подгруженные страницы не нужны). */

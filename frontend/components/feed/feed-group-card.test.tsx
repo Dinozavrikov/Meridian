@@ -84,10 +84,10 @@ const group = (members: Mem[] = [], over: Partial<FeedGroup> = {}, core: Partial
 })
 const many = (n: number, relation = "связано"): Mem[] => Array.from({ length: n }, (_, i) => mem(10 + i, relation))
 
-function renderCard(g: FeedGroup, props: { isNew?: boolean; onTopic?: (t: string) => void } = {}) {
+function renderCard(g: FeedGroup, props: { isNew?: boolean; onTopic?: (t: string) => void; isExiting?: boolean; coreState?: { isPersonalCore: boolean; hasLinks: boolean } | null } = {}) {
   const qc = new QueryClient()
   const spy = vi.spyOn(qc, "invalidateQueries")
-  const view = render(<QueryClientProvider client={qc}><FeedGroupCard group={g} {...props} /></QueryClientProvider>)
+  const view = render(<QueryClientProvider client={qc}><FeedGroupCard group={g} isExiting={props.isExiting} coreState={props.coreState} {...props} /></QueryClientProvider>)
   return { ...view, spy }
 }
 const rows = () => screen.queryAllByTestId("feed-member")
@@ -169,15 +169,15 @@ describe("FeedGroupCard: доказательства гипотезы", () => {
   it("легенда и полоса считают видимых участников, у полосы столько сегментов, сколько видов связи", () => {
     const { container } = renderCard(group([mem(10, "подтверждает"), mem(11, "подтверждает"), mem(12, "опровергает"), mem(13, "связано")]))
     const legend = screen.getByTestId("feed-legend").textContent!
-    expect(legend).toContain(`2 ${S["feedGroups.legendConfirm"]}`)
-    expect(legend).toContain(`1 ${S["feedGroups.legendRefute"]}`)
+    expect(legend).toContain(`2 ${S["feedGroups.legendConfirmFew"]}`)
+    expect(legend).toContain(`1 ${S["feedGroups.legendRefuteOne"]}`)
     expect(legend).toContain(`1 ${S["feedGroups.legendRelated"]}`)
     expect(Array.from(container.querySelectorAll(".mf-bal i")).map(i => i.getAttribute("data-count"))).toEqual(["2", "1", "1"])
   })
 
   it("виды связи, которых нет, в легенде и полосе не рисуются", () => {
     const { container } = renderCard(group([mem(10, "подтверждает")]))
-    expect(screen.getByTestId("feed-legend").textContent).not.toContain(S["feedGroups.legendRefute"])
+    expect(screen.getByTestId("feed-legend").textContent).not.toContain("опроверга")
     expect(container.querySelectorAll(".mf-bal i")).toHaveLength(1)
   })
 
@@ -468,5 +468,130 @@ describe("FeedGroupCard: заметки к наблюдению и перево�
     renderCard(obsGroup("other", [note(5, "other"), note(6, "me")]))
     const texts = screen.getAllByTestId("feed-note").map(n => n.querySelector(".mf-note-q")!.textContent)
     expect(texts).toEqual(["EN:Т5. EN:текст 5", "Т6. текст 6"])
+  })
+})
+
+describe("FeedGroupCard: выход (isExiting)", () => {
+  const base = group([], {}, { author_display: "Автор", author_username: "author" })
+
+  it("выходящая карточка: класс выхода, инертность, скрыта от технологий помощи, без указателя мыши", () => {
+    const { container } = renderCard(base, { isExiting: true })
+    const card = container.querySelector("article[data-testid=feed-group]") as HTMLElement
+    expect(card.classList.contains("mf-card-exit")).toBe(true)
+    expect(card.classList.contains("mf-card-enter")).toBe(false)
+    expect(card.getAttribute("inert")).not.toBeNull()
+    expect(card.getAttribute("aria-hidden")).toBe("true")
+    expect(card.style.pointerEvents).toBe("none")
+  })
+
+  it("обычная карточка не является вышедшей", () => {
+    const { container } = renderCard(base)
+    const card = container.querySelector("article[data-testid=feed-group]") as HTMLElement
+    expect(card.classList.contains("mf-card-exit")).toBe(false)
+    expect(card.getAttribute("inert")).toBeNull()
+    expect(card.getAttribute("aria-hidden")).toBe("false")
+  })
+
+  it("фокус внутри выходящей карточки переходит на тело документа", () => {
+    const qc = new QueryClient()
+    const view = render(<QueryClientProvider client={qc}><FeedGroupCard group={base} /></QueryClientProvider>)
+    const link = screen.getByTestId("feed-author")
+    link.focus()
+    expect(document.activeElement).toBe(link)
+    view.rerender(<QueryClientProvider client={qc}><FeedGroupCard group={base} isExiting /></QueryClientProvider>)
+    expect(document.activeElement).toBe(document.body)   // где фокус, а не что вызвано: body.focus() его не забирает
+    expect(screen.getByTestId("feed-group").getAttribute("inert")).not.toBeNull()
+  })
+
+  it("фокус вне карточки не вытесняется при выходе карточки", () => {
+    const qc = new QueryClient()
+    const view = render(<QueryClientProvider client={qc}><FeedGroupCard group={base} /></QueryClientProvider>)
+    const outside = document.body.appendChild(document.createElement("button"))
+    outside.focus()
+    expect(document.activeElement).toBe(outside)
+    view.rerender(<QueryClientProvider client={qc}><FeedGroupCard group={base} isExiting /></QueryClientProvider>)
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
+  })
+})
+
+describe("FeedGroupCard: личное ядро", () => {
+  const signIn = () => { h.store.user = { username: "me" } }
+
+  it("ядру — ровно одна кнопка ядра в подвале карточки, вне списка участников", () => {
+    signIn()
+    const g = group([mem(10)], {}, { is_personal_core: false, has_links: true })
+    renderCard(g)
+    expect(screen.getAllByRole("button", { name: S["personalCore.assign"] })).toHaveLength(1)
+    expect(screen.queryAllByRole("button", { name: S["personalCore.remove"] })).toHaveLength(0)
+    expect(screen.queryAllByRole("button", { name: S["personalCore.link"] })).toHaveLength(0)
+    expect(rows()).toHaveLength(1)
+  })
+
+  it("у участников по одной кнопке ядра с правдивым состоянием", () => {
+    signIn()
+    const g = group([
+      mem(10, "связано", { is_personal_core: true, has_links: true }),
+      mem(11, "связано", { is_personal_core: false, has_links: true }),
+      mem(12, "связано", { is_personal_core: false, has_links: false }),
+    ], {}, { is_personal_core: false, has_links: true })
+    renderCard(g)
+    expect(rows()).toHaveLength(3)
+    expect(rows()[0].parentElement!.querySelectorAll("button.mf-core-btn")).toHaveLength(1)
+    expect(rows()[1].parentElement!.querySelectorAll("button.mf-core-btn")).toHaveLength(1)
+    expect(rows()[2].parentElement!.querySelectorAll("button.mf-core-btn")).toHaveLength(0)
+    expect(screen.getAllByRole("button", { name: S["personalCore.remove"] })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: S["personalCore.assign"] })).toHaveLength(2)
+    expect(screen.queryAllByRole("button", { name: S["personalCore.link"] })).toHaveLength(0)
+    // участник без связей получает только пояснение, без своей кнопки
+    expect(screen.getAllByText(S["personalCore.noLinksFeed"])).toHaveLength(1)
+  })
+
+  it("без загруженного состояния ядра в подвале карточки нет действия", () => {
+    signIn()
+    const g = group([], {}, { is_personal_core: false, has_links: true })
+    renderCard(g, { coreState: null })
+    expect(screen.queryByRole("button", { name: S["personalCore.assign"] })).toBeNull()
+    expect(screen.queryByRole("button", { name: S["personalCore.remove"] })).toBeNull()
+  })
+
+  it("участник без связей, гость: без кнопки и без подсказки (пользователь не вошел)", () => {
+    const g = group([
+      mem(12, "связано", { is_personal_core: false, has_links: false }),
+    ], {}, { is_personal_core: false, has_links: true })
+    renderCard(g)
+    expect(rows()[0].parentElement!.querySelectorAll("button.mf-core-btn")).toHaveLength(0)
+    expect(screen.queryByText(S["personalCore.noLinksFeed"])).toBeNull()
+  })
+
+  it("участник без связей, вошедший: только пояснение, связывание в подвале записи", () => {
+    signIn()
+    const g = group([
+      mem(12, "связано", { is_personal_core: false, has_links: false }),
+    ], {}, { is_personal_core: false, has_links: true })
+    renderCard(g)
+    expect(screen.queryAllByRole("button", { name: S["personalCore.link"] })).toHaveLength(0)
+    expect(screen.getAllByText(S["personalCore.noLinksFeed"])).toHaveLength(1)
+  })
+
+  it("состояние ядра извне приоритетнее данных группы", () => {
+    signIn()
+    const g = group([], {}, { is_personal_core: false, has_links: false })
+    renderCard(g, { coreState: { isPersonalCore: true, hasLinks: false } })
+    expect(screen.getAllByRole("button", { name: S["personalCore.remove"] })).toHaveLength(1)
+    expect(screen.getByText(S["personalCore.assignedNoLinks"])).not.toBeNull()
+    expect(screen.queryByRole("button", { name: S["personalCore.assign"] })).toBeNull()
+  })
+})
+
+describe("legend plural", () => {
+  it.each([
+    [1, "\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0442", "подтверждает"],
+    [21, "подтверждает", "подтверждает"],
+    [1, "опровергает", "опровергает"],
+    [5, "опровергает", "опровергают"],
+  ])("%i %s", (n, relation, word) => {
+    renderCard(group(many(n, relation)))
+    expect(screen.getByTestId("feed-legend").textContent).toContain(`${n} ${word}`)
   })
 })

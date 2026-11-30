@@ -8,13 +8,14 @@ from app.core.deps import get_current_user
 from app.db.session import AsyncSessionLocal
 from app.main import app
 from tests.route_utils import iter_api_routes
+from app.models.personal_core_assignment import PersonalCoreAssignment
 from app.models.entities import EntityTag, Link, ResearchTask, ScaleDef, ScaleValue, Tag
 from tests.conftest import create_test_user
 
 pytestmark = pytest.mark.asyncio
 
 EXPECTED_KEYS = {"exported_at", "user", "hypotheses", "observations", "predictions", "worldview", "questions",
-                 "tasks", "links", "tags", "entity_tags", "scale_defs", "scale_values"}
+                 "tasks", "links", "tags", "entity_tags", "scale_defs", "scale_values", "feed_assemblies"}
 
 
 def _export_path() -> str:
@@ -32,6 +33,7 @@ async def _seed(user_id: int, tag: str):
         db.add(Link(user_id=user_id, from_type="task", from_id=task.id, to_type="task", to_id=dead.id, link_type="related"))
         db.add(ScaleDef(user_id=user_id, name=f"scale-{tag}", entity_type="hypothesis"))
         db.add(ScaleValue(user_id=user_id, entity_type="task", entity_id=task.id, scale_id="maturity", value=3.0))
+        db.add(PersonalCoreAssignment(user_id=user_id, entity_type="task", entity_id=task.id))
         await db.commit()
         return task.id, dead.id
 
@@ -65,3 +67,4 @@ async def test_export_contains_all_kinds_and_only_own_rows(client):
     assert [(e["entity_type"], e["entity_id"]) for e in body["entity_tags"]] == [("task", task_id)]
     assert [s["name"] for s in body["scale_defs"]] == [f"scale-{tag}"]
     assert [(v["scale_id"], v["value"]) for v in body["scale_values"]] == [("maturity", 3.0)]   # чужих значений нет
+    assert [(a["user_id"], a["entity_type"], a["entity_id"]) for a in body["feed_assemblies"]] == [(user.id, "task", task_id)]   # чужих сборок нет

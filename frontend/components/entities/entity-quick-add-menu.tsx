@@ -49,29 +49,36 @@ interface EntityQuickAddMenuProps {
   entityId: number
   entityName: string
   /** Если меню вызывается изнутри лаборатории — прокидывается сюда, а
-   *  дальше во все create-модалки, чтобы они предзаполняли visibility="lab"/
-   *  lab_id (см. ТЗ п.20 — lab_id не должен вводиться пользователем вручную). */
+   *  дальше во все create-модалки, а те закрепляют запись за этой лабораторией, видимость выводит сервер
+   *  (см. ТЗ п.20 — lab_id не должен вводиться пользователем вручную). */
   labId?: number | null
+  /** Своя подпись кнопки меню и режим, в котором оно открывается, пока человек не выбрал другой. */
+  triggerLabel?: string
+  defaultMode?: "create" | "link"
 }
 
-export function EntityQuickAddMenu({ entityType, entityId, entityName, labId }: EntityQuickAddMenuProps) {
+export function EntityQuickAddMenu({ entityType, entityId, entityName, labId, triggerLabel, defaultMode = "create" }: EntityQuickAddMenuProps) {
   const t = useT()
   const qc = useQueryClient()
   const [activeModal, setActiveModal] = useState<{ target: TargetType; mode: "create" | "link" } | null>(null)
   // Что делать с выбранным типом: создать новую запись и привязать, или привязать существующую.
-  const [pickMode, setPickMode] = useState<"create" | "link">("create")
+  const [picked, setPickMode] = useState<"create" | "link" | null>(null)
+  const pickMode = picked ?? defaultMode   // без перемонтирования: у окон создания есть второй шаг
 
   const targets = APPLICABLE_TARGETS[entityType] ?? []
   if (targets.length === 0) return null
 
   const close = () => setActiveModal(null)
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["related", entityType, entityId] })
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ["related", entityType, entityId] })
+    qc.invalidateQueries({ queryKey: ["feed"] })   // новая связь меняет состав карточек ленты
+  }
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <ActionButton icon={<Plus size={14} />}>{t("actions.addRelated")}</ActionButton>
+          <ActionButton icon={defaultMode === "link" ? <Link2 size={14} /> : <Plus size={14} />}>{triggerLabel ?? t("actions.addRelated")}</ActionButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent minWidth={320}>
           <div role="group" aria-label={t("actions.addRelated")} style={{

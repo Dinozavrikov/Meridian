@@ -22,7 +22,7 @@ export interface FeedItem {
   created_at: string; status?: string | null; comment_count?: number
   expected_check_date?: string | null
   repost_source_type?: string | null; repost_source_id?: number | null; repost_of?: FeedRepostOf | null
-  note_count?: number; notes?: FeedNote[]
+  is_personal_core?: boolean; has_links?: boolean; note_count?: number; notes?: FeedNote[]
 }
 
 export interface FeedRef { type: string; entity_id: number; title: string; translatable?: boolean; author_username?: string }
@@ -36,6 +36,8 @@ export interface FeedGroup {
   activity: string
   size: number
   topics: string[]
+  mine?: boolean
+  has_auto_card?: boolean
 }
 
 export interface TopicCount { name: string; count: number }
@@ -45,7 +47,18 @@ export interface FeedGroupsPage {
   page: number; page_size: number; total: number; total_pages: number
   type_counts: Record<string, number>
   topics: TopicCount[]
+  /** Назначения зрителя в этой ленте: собраны, ждут связей, записи в ленте нет. */
+  mine_count?: number
+  waiting_count?: number
+  outside_count?: number
 }
+
+export type AssignmentBucket = "waiting" | "outside"
+export interface AssignmentItem {
+  entity_type: string; entity_id: number; assigned_at: string
+  accessible: boolean; title: string | null; preview: string | null
+}
+export interface AssignmentsPage { items: AssignmentItem[]; total: number; page: number; total_pages: number }
 
 export const MEMBERS_COLLAPSED = 4
 /** Активность карточки позже создания ядра меньше чем на минуту — отдельную пометку «обновлено» не показываем. */

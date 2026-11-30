@@ -378,8 +378,8 @@ export const profileApi = {
 }
 
 // ── Feed ──────────────────────────────────────────────────────────────────
-export interface FeedGroupsParams { page?: number; pageSize?: number; types?: string[]; topic?: string }
-const groupsQuery = (p?: FeedGroupsParams) => ({ page: p?.page, page_size: p?.pageSize, types: p?.types?.join(","), topic: p?.topic })
+export interface FeedGroupsParams { page?: number; pageSize?: number; types?: string[]; topic?: string; mine?: boolean }
+const groupsQuery = (p?: FeedGroupsParams) => ({ page: p?.page, page_size: p?.pageSize, types: p?.types?.join(","), topic: p?.topic, mine: p?.mine || undefined })
 
 export const feedApi = {
   repost: (d: { source_type: string; source_id: number; target_type: string; target: "personal" | "lab"; lab_id?: number | null; comment?: string; expected_check_date?: string }) =>
@@ -388,6 +388,9 @@ export const feedApi = {
     api.get("/api/v1/feed/groups/public", { params: groupsQuery(params) }).then(r => r.data),
   groupsLab: (labId: number, params?: FeedGroupsParams) =>
     api.get(`/api/v1/feed/groups/lab/${labId}`, { params: groupsQuery(params) }).then(r => r.data),
+  assignments: (labId: number | null, bucket: "waiting" | "outside", page: number) =>
+    api.get(labId == null ? "/api/v1/feed/groups/public/assignments" : `/api/v1/feed/groups/lab/${labId}/assignments`,
+      { params: { bucket, page, page_size: 20 } }).then(r => r.data),
   graphTeaser: () => api.get("/api/v1/feed/public/graph-teaser").then(r => r.data),
   recentlyConfirmed: () => api.get("/api/v1/feed/public/recently-confirmed").then(r => r.data),
   groupEntity: (type: string, id: number) => api.get(`/api/v1/feed/groups/entity/${type}/${id}`).then(r => r.data),

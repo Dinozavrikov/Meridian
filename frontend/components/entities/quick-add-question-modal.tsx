@@ -10,6 +10,8 @@ import { RichTextEditor } from "@/components/entities/rich-text-editor"
 import { Select } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
 import { VisibilitySelect } from "@/components/ui/visibility-select"
+import { LabLockedNote } from "@/components/entities/forms/form-parts"
+import { applyLabLock, isLabLocked } from "@/lib/lab-lock"
 import { QuickAddHeader } from "@/components/entities/forms/quick-add-header"
 import { useQuickCreateAndLink } from "@/lib/use-quick-create-and-link"
 import { useT } from "@/lib/i18n/useT"
@@ -73,7 +75,7 @@ export function QuickAddQuestionModal({ open, onClose, targetType, targetId, tar
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    create.mutate({ ...form, tags: [] })
+    create.mutate(applyLabLock({ ...form, tags: [] }, labId))
   }
 
   return (
@@ -91,7 +93,9 @@ export function QuickAddQuestionModal({ open, onClose, targetType, targetId, tar
           <Select label={t("quickAddQuestion.statusLabel")} value={form.status} onChange={f("status")} options={STATUSES.map(s => ({ value: s, label: dtStatus(s) }))} />
           <Select label={t("quickAddQuestion.priorityLabel")} value={form.priority} onChange={f("priority")} options={PRIORITIES.map(s => ({ value: s, label: dtPriority(s) }))} />
         </div>
-        <VisibilitySelect value={form.visibility} onChange={v => setForm(p => ({ ...p, visibility: v }))} labId={form.lab_id} onLabChange={id => setForm(p => ({ ...p, lab_id: id }))} labs={labs} accent={typeColor.question} />
+        {isLabLocked(labId) ? <LabLockedNote labId={labId} /> : (
+          <VisibilitySelect value={form.visibility} onChange={v => setForm(p => ({ ...p, visibility: v }))} labId={form.lab_id} onLabChange={id => setForm(p => ({ ...p, lab_id: id }))} labs={labs} accent={typeColor.question} />
+        )}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <Button type="button" variant="ghost" onClick={handleClose}>{t("actions.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={create.isPending}>{t("actions.save")}</Button>

@@ -448,11 +448,45 @@ async def generate_thinking_pattern_summary(insights: list[str], personal_conclu
         return None
 
 
+# Первый запрос и один повтор пропущенного: перевод пачки занимает десятки секунд, а ответа ждет страница.
+_TRANSLATE_ATTEMPTS = 2
+_PLACEHOLDER_RE = re.compile(r"\{[A-Za-z_]\w*\}")
+
+
+def _reliable_translations(requested: dict, raw: str) -> dict:
+    """Что из ответа модели можно положить в кеш. Сопоставление только по ключу: порядок значений ничего
+    не доказывает. Перестановку значений между верными ключами без плейсхолдеров это не обнаружит."""
+    duplicated: set = set()
+
+    def collect(pairs):
+        found = {}
+        for key, value in pairs:
+            if key in found:
+                duplicated.add(key)
+            found[key] = value
+        return found
+
+    reply = json.loads(raw, object_pairs_hook=collect)
+    if not isinstance(reply, dict):
+        raise ValueError("ответ модели не является JSON-словарем")
+    accepted = {}
+    for key, source in requested.items():
+        value = reply.get(key)
+        if key in duplicated or not isinstance(value, str) or (source.strip() and not value.strip()):
+            continue
+        # Маркеры [[n]] здесь не проверяются: их расхождение разбирает restore_html.
+        if set(_PLACEHOLDER_RE.findall(value)) != set(_PLACEHOLDER_RE.findall(source)):
+            continue
+        accepted[key] = value
+    return accepted
+
+
 async def translate_strings(strings: dict, target_lang: str) -> dict:
     """
     Батч-перевод словаря UI-строк {key: text} на target_lang.
-    Возвращает {key: translated_text}. При ошибке ИИ-сервиса — бросает исключение
-    (вызывающий код должен сам решить, отдавать ли оригиналы, но НЕ кешировать их).
+    Возвращает {key: translated_text} ТОЛЬКО для надежно сопоставленных ключей: словарь может быть неполным,
+    отсутствующее вызывающий код отдает в missing и не кеширует. Пропущенное запрашивается повторно.
+    Если не удалось перевести ничего - бросает RuntimeError.
     """
     if not strings:
         return {}
@@ -462,73 +496,68 @@ async def translate_strings(strings: dict, target_lang: str) -> dict:
                   "zh": "китайский", "ja": "японский", "ko": "корейский"}
     lang_name = lang_names.get(target_lang, target_lang)
 
-    items_json = json.dumps(strings, ensure_ascii=False, indent=0)
+    accepted: dict[str, str] = {}
+    pending = dict(strings)
+    failure: Exception | None = None
+    for attempt in range(1, _TRANSLATE_ATTEMPTS + 1):
+        items_json = json.dumps(pending, ensure_ascii=False, indent=0)
 
-    prompt = (
-        f"Переведи значения этого JSON-словаря с русского на {lang_name}. "
-        "КЛЮЧИ ЗАПРЕЩЕНО менять, переводить, сокращать или переформатировать — "
-        "каждый ключ в ответе должен быть побайтово идентичен ключу во входном JSON, "
-        "включая кириллицу, пробелы и знаки препинания. Меняй только значения. "
-        "Пример: вход {\"привет мир\": \"привет мир\"} -> выход {\"привет мир\": \"hello world\"} "
-        "(ключ остался русским словом 'привет мир', НЕ стал 'hello_world' или 'greeting'). "
-        "Плейсхолдеры вида {name}, {n}, {count} оставляй как есть, "
-        "не переводи и не изменяй их. Маркеры вида [[0]], [[1]] оставляй дословно, ничего "
-        "не добавляй и не удаляй, ставь их в тех же местах относительно слов. Сохраняй регистр и тон (интерфейс приложения, "
-        "короткие лейблы кнопок и заголовков). "
-        "Отвечай ТОЛЬКО валидным JSON с теми же ключами, без markdown, без пояснений.\n\n"
-        f"{items_json}"
-    )
+        prompt = (
+            f"Переведи значения этого JSON-словаря с русского на {lang_name}. "
+            "КЛЮЧИ ЗАПРЕЩЕНО менять, переводить, сокращать или переформатировать — "
+            "каждый ключ в ответе должен быть побайтово идентичен ключу во входном JSON, "
+            "включая кириллицу, пробелы и знаки препинания. Меняй только значения. "
+            "Пример: вход {\"привет мир\": \"привет мир\"} -> выход {\"привет мир\": \"hello world\"} "
+            "(ключ остался русским словом 'привет мир', НЕ стал 'hello_world' или 'greeting'). "
+            "Плейсхолдеры вида {name}, {n}, {count} оставляй как есть, "
+            "не переводи и не изменяй их. Маркеры вида [[0]], [[1]] оставляй дословно, ничего "
+            "не добавляй и не удаляй, ставь их в тех же местах относительно слов. Сохраняй регистр и тон (интерфейс приложения, "
+            "короткие лейблы кнопок и заголовков). "
+            "Отвечай ТОЛЬКО валидным JSON с теми же ключами, без markdown, без пояснений.\n\n"
+            f"{items_json}"
+        )
 
-    # Фиксированный max_tokens=2000 обрывал JSON-ответ на середине для
-    # больших страниц (roadmap, docs) — модель не успевала уместить весь
-    # переведённый батч, get_string давал невалидный JSON (Unterminated
-    # string), а ensure_translations тихо откатывался на оригиналы.
-    # Оцениваем нужный объём от размера входа: ключи в этом канале — это
-    # сам исходный текст (см. useDynamicT), так что выход примерно того же
-    # порядка, плюс запас на языки с более длинными словами, чем русский.
-    # Раньше потолок 8000 срабатывал даже когда честная оценка требовала
-    # больше — из-за этого перевод всего каталога строк (STRINGS, сотни
-    # ключей после роста проекта) обрывался посреди JSON-ответа
-    # (JSONDecodeError: Unterminated string) для языков, где перевод
-    # компактных ключей раздувается сильнее, чем ожидалось (например,
-    # японский с учётом кавычек/структуры JSON вокруг каждого значения).
-    # Оценка теперь с двойным запасом, потолок поднят с большим запасом —
-    # Ollama/qwen2.5-custom поддерживает контекст 32768 токенов — достаточный запас.
-    estimated_tokens = len(items_json)
-    max_tokens = min(24000, max(4000, estimated_tokens))
+        # Фиксированный max_tokens=2000 обрывал JSON-ответ на середине для
+        # больших страниц (roadmap, docs) — модель не успевала уместить весь
+        # переведенный батч, get_string давал невалидный JSON (Unterminated
+        # string), а ensure_translations тихо откатывался на оригиналы.
+        # Оцениваем нужный объем по размеру входа: выход примерно того же
+        # порядка, плюс запас на языки с более длинными словами, чем русский.
+        # Раньше потолок 8000 срабатывал даже когда честная оценка требовала
+        # больше — из-за этого перевод всего каталога строк (STRINGS, сотни
+        # ключей после роста проекта) обрывался посреди JSON-ответа
+        # (JSONDecodeError: Unterminated string) для языков, где перевод
+        # компактных ключей раздувается сильнее, чем ожидалось (например,
+        # японский с учетом кавычек/структуры JSON вокруг каждого значения).
+        # Оценка теперь с двойным запасом, потолок поднят с большим запасом —
+        # Ollama/qwen2.5-custom поддерживает контекст 32768 токенов — достаточный запас.
+        estimated_tokens = len(items_json)
+        max_tokens = min(24000, max(4000, estimated_tokens))
 
-    try:
-        raw = await _call_llm(prompt, task=TASK_TRANSLATE, max_tokens=max_tokens, lane="bulk")
-        result = json.loads(raw)
+        try:
+            raw = await _call_llm(prompt, task=TASK_TRANSLATE, max_tokens=max_tokens, lane="bulk")
+            accepted.update(_reliable_translations(pending, raw))
+        except (httpx.ConnectError, httpx.TimeoutException) as e:
+            failure = e
+            break  # сервис недоступен: повтор только удвоит ожидание
+        except Exception as e:
+            print(f"[translate_strings] ERROR: {type(e).__name__}: {e}", flush=True)
+            failure = e
+        pending = {k: v for k, v in strings.items() if k not in accepted}
+        if not pending:
+            break
+        print(f"[translate_strings] попытка {attempt}: нет надежного перевода для {len(pending)} из {len(strings)}: "
+              f"{list(pending)[:10]}", flush=True)
 
-        missing = [k for k in strings if k not in result]
-        if missing:
-            print(f"[translate_strings] MISSING KEYS: {missing}", flush=True)
-            # Маленькие модели (напр. llama3.2:3b) иногда переименовывают
-            # ключи JSON вместо того, чтобы оставить их как есть (несмотря
-            # на явный запрет в промпте) — особенно на кириллице. Если
-            # количество пар в ответе совпадает с запрошенным, доверяем
-            # ПОРЯДКУ значений (dict в Python 3.7+ и json.loads сохраняют
-            # порядок вставки) и сопоставляем их с нашими оригинальными
-            # ключами напрямую, не полагаясь на то, что модель скопировала
-            # ключи дословно. Так результат не откатывается на русский
-            # только из-за того, что модель "исправила" ключ по-своему.
-            if len(result) == len(strings):
-                print("[translate_strings] FALLBACK: сопоставляю по порядку значений", flush=True)
-                result = dict(zip(strings.keys(), result.values()))
-            else:
-                raise RuntimeError(f"ИИ-сервис не вернул ключи: {missing}")
-        return {k: str(result[k]) for k in strings}
-
-    except (httpx.ConnectError, httpx.TimeoutException) as e:
-        raise RuntimeError(f"ИИ-сервис недоступен: {type(e).__name__}: {e}") from e
-    except RuntimeError:
-        raise
-    except Exception as e:
-        import traceback
-        print(f"[translate_strings] ERROR: {type(e).__name__}: {e}", flush=True)
-        traceback.print_exc()
-        raise RuntimeError(f"Ошибка перевода: {e}") from e
+    if accepted:
+        return {k: accepted[k] for k in strings if k in accepted}
+    if isinstance(failure, (httpx.ConnectError, httpx.TimeoutException)):
+        raise RuntimeError(f"ИИ-сервис недоступен: {type(failure).__name__}: {failure}") from failure
+    if isinstance(failure, RuntimeError):
+        raise failure
+    if failure is not None:
+        raise RuntimeError(f"Ошибка перевода: {failure}") from failure
+    raise RuntimeError(f"ИИ-сервис не вернул ни одного надежного перевода из {len(strings)}")
 
 
 @dataclass(frozen=True)

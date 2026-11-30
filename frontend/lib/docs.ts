@@ -40,7 +40,7 @@ export const CARD_GROUPS: readonly { ns: string; cards: readonly CardSpec[] }[] 
 export const VISIBILITY_ORDER = [...VISIBILITY_LEVELS].reverse().map(l => l.value)
 
 /** Что входит в выгрузку (ключи GET /me/export, кроме служебных). Сверяется с бэкендом тестом. */
-export const EXPORT_KEYS = ["hypotheses", "observations", "predictions", "worldview", "questions", "tasks", "links", "tags", "scale_defs", "scale_values"] as const
+export const EXPORT_KEYS = ["hypotheses", "observations", "predictions", "worldview", "questions", "tasks", "links", "tags", "scale_defs", "scale_values", "feed_assemblies"] as const
 
 export const FAQ_IDS = ["diary", "audience", "start", "hypothesis", "confidence", "missed", "slow", "manual", "weights", "diversity",
   "who", "delete", "undo", "export", "account", "lab", "labsignal", "ai"] as const

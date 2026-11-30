@@ -136,6 +136,8 @@ Two pipelines.
 
 Server: `/i18n/ensure` and `/i18n/ensure-content`. Whitelist `_ROWS` in `translatable_fields.py`. `ensure_ui_translations` is the shared core of the endpoint and of `scripts/warm_i18n.py`. A guest gets ready translations from the cache only and never makes the model work, except for the strings in `AUTH_UI_STRINGS`, which are rate-limited in memory. A new language is therefore filled by a signed-in user or by the warm-up script, not by guests.
 
+A model answer is accepted key by key (`_reliable_translations` in `services/ai.py`): the key must match, the value must be a non-empty string with the same placeholders, and a key repeated in the answer is rejected. Values are never assigned by position. Missing keys are asked again (`_TRANSLATE_ATTEMPTS`); what is still missing is returned in `missing` and stays untranslated. The key sent to the model is derived from the source text (`_to_model_payload`), so an omitted answer cannot shift the others.
+
 Frontend: `lib/i18n/` with `chunked-loader`, `useT`, `useContentT`, `useDynamicT`. The loader sends strings in sequential batches: keys the screen already asked for through `useT` go first, and a batch is capped by text volume (`CHUNK_MAX_CHARS`) because the reverse proxy cuts a request after a minute. `translationScope: "content"` is placeholder.
 
 Record text with links is translated as the field `preview_html`. `services/html_translate.py` replaces every tag with a numbered marker before the model sees the text and puts the tags back from the original afterwards, so an address can never be changed by the translation. If a marker is lost, duplicated or the model adds markup of its own, the translation falls back to plain text without links. The translation mode is kept in the browser (`restoreTranslationScope` in `store.ts`). `useT` does not read it, so the interface follows the language alone, and only the content hook honors the mode. Statuses stored with the letter yo are shown without it through `useDynamicT` with the option `noYo`.
@@ -168,6 +170,16 @@ Feed cards carry a preview of the record text, which is HTML from the editor. `s
 
 `core/rate_limit.py` counts requests per window in Redis. The counter and its expiry are set in one script, so a key can never be left without a lifetime. Sign-in is limited by address, by the pair of name and address, and by name alone: a stranger from another address cannot lock the owner out, while a guessing run spread over many addresses still meets the per-name ceiling. Password reset is limited by address and by e-mail, and unknown e-mails are counted too, so the answer does not reveal which accounts exist. Sign-up is limited by address and counts only the attempts that passed the Turnstile check, so a failed check does not use up the budget. Names and e-mails are stored as hashes. The thresholds are settings (`RATE_LIMIT_LOGIN_PAIR` and its neighbors in `core/config.py`). If Redis is unavailable, requests pass and a warning is logged, in line with the failure table below.
 
+### 3.14 Feed groups and personal assemblies
+
+Feed cards are built from links by `services/feed_groups.py`. `build_groups` groups the records of the chosen feed. `build_personal_cores` builds a card around a record the viewer has assigned; it replaces the automatic card with the same centre. The interface calls this an assembly, while the code keeps the older name `PersonalCoreAssignment` (table `personal_core_assignments`).
+
+- An assignment is a private view preference. It changes neither visibility nor links, and other people do not see it. Lab checkpoints exclude it, the data export includes it (`feed_assemblies`), and it is removed with the account or with a purged record (`POLYMORPHIC_CHILD_MODELS`).
+- In a given feed an assignment is in exactly one state: assembled (the record has at least one linked record there), waiting (the record is there without links) or outside (the record is not in that feed). The group endpoints return the three counts and accept a filter for the assembled cards; waiting and outside assignments have their own paginated lists (`_assignment_list`).
+- A title and a preview in those lists pass `entity_visibility_filter`. A record the viewer can no longer open is listed without content and without a reason.
+- A laboratory feed admits members and, for a public laboratory, anyone signed in (`_lab_feed_access`).
+- `has_links` describes links inside the returned feed or record page only (`_mark_viewer_state`).
+
 ---
 ## 4. Data model
 
@@ -182,7 +194,7 @@ Shared: `id`, `user_id`, `visibility`, `lab_id`. Slugs use `UniqueConstraint` + 
 Single `Link` table with `from_type/from_id/to_type/to_id`, `link_type`.
 
 ### 4.3 Polymorphic children
-`EntityTag`, `EntityImage`, `EntityAttachment`, `SourceDocument`, `EntityEmbedding`, `EntityStage`, `EntityComment`, `UserCommentSeen`, `EntityReflection`, `EntityReflectionInsight`, `ScaleValue`, `ContentTranslation`. Cleanup via `POLYMORPHIC_CHILD_MODELS`.
+`EntityTag`, `EntityImage`, `EntityAttachment`, `SourceDocument`, `EntityEmbedding`, `EntityStage`, `EntityComment`, `UserCommentSeen`, `EntityReflection`, `EntityReflectionInsight`, `ScaleValue`, `ContentTranslation`, `PersonalCoreAssignment`. Cleanup via `POLYMORPHIC_CHILD_MODELS`.
 
 ### 4.4 Audit, versions, checkpoints
 `Event`, `Session`, `EntityAttachmentVersion`, `LabCheckpoint`/`LabCheckpointItem`, `RecordShare`.
@@ -216,6 +228,10 @@ See §3.7.
 - Section pages use `pageMetadata`: title, description, canonical address and share tags come from one place. The share image of a record is `opengraph-image.tsx` next to the discussion page and draws text only for a public record. The site image is `app/opengraph-image.tsx`. Fonts are read from `assets/fonts` through `ogFonts`, because a `fetch` of a file address does not work in the server runtime.
 - Link text inside feed cards appears after mount. The server has no DOM and cleans HTML differently, so the first render is plain text (`useSyncExternalStore` with a server value) and the markup of the server and the browser stay equal.
 
+### 5.8 Creating records from a laboratory
+
+A creation form opened with a laboratory offers no visibility choice: it shows the resulting visibility (`LabLockedNote`) and sends that laboratory, and the server derives the visibility. `LabAwareAddMenu` passes the laboratory only to its members, because the server rejects a record attached by anyone else. It is used by the cards of a laboratory feed, by the discussion page of a laboratory record and by the hypotheses rail. Cards of the public feed pass no laboratory.
+
 ---
 ## 6. Cross-cutting invariants
 
@@ -229,6 +245,7 @@ See §3.7.
 8. **New entities via `entity_registry.py`** — Avoid 3rd copy of `_ENTITY_MODELS`.
 9. **`Result` not first-class** — Not in `ENTITY_MODELS`. Cleanup in router, not event log.
 10. **Closed predictions frozen** — `ensure_prediction_visibility_not_frozen`.
+11. **A new table or GET route needs a recorded decision** — a table tied to users or records is either captured by lab checkpoints or excluded with a reason, and a GET route without a visibility guard in its body is classified in `test_get_routes_registry.py`. Selected test files do not include these guards, so run them whenever such a change is made.
 
 ---
 ## 7. Failure modes
@@ -288,6 +305,14 @@ Backups: `scripts/backup/` with age-encryption. You supply your own age public k
 - **Translation of record text with links is best effort**: when the model loses a marker, the translation keeps the text and drops the links.
 - **Layout shifts to the right on very wide screens.** Seen in a television browser with a very wide screen, on every page checked, including the signed-in application. The cause is not investigated.
 - **Reverse link race.** `add_link` looks for a mirrored link before the insert, while the unique constraint on `links` respects direction, so two concurrent requests can still create both rows. Closing this needs a database constraint and a migration.
+- **Personal feed grouping: deferred interface work.**
+  - Preview the result next to the action: before the click, say how many records will be gathered around this one. The count comes from the server and covers only the links of the current feed that the viewer can access.
+  - On desktop, show the action on a group member on hover or keyboard focus, and keep the assigned mark always visible. On touch devices, keep the action visible in a muted style.
+  - Show one dismissible hint with a practical example when the user first meets the feature.
+  - Check comprehension with a person who has not seen the feature, by asking what happens after pressing the action and who will see the result.
+- **Personal assemblies have no limits, by decision.** Load was measured only for one viewer with sequential requests. Not measured: concurrent requests, many assignments that each have many linked records, and a much larger feed. The assignment lists read all records of the feed on every request, and linked records inside a card are not paginated, so the response grows with them. The first response to load problems is measuring these cases.
+- **A new private record does not show up in the public feed.** A record created from a card there is private by default, so the card still says that the feed has no linked records and does not explain why. Linking an existing record that is outside the feed looks the same.
+- **Translation check has a blind spot:** two values swapped under correct keys that carry no placeholders cannot be detected.
 
 ---
 ## 12. Contributor recipes

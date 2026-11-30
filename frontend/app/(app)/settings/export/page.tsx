@@ -1,6 +1,7 @@
 "use client"
 import { useState } from "react"
 import { exportApi } from "@/lib/api"
+import { EXPORT_KEYS } from "@/lib/docs"
 import { SettingsSection } from "@/components/settings/settings-section"
 import { useT } from "@/lib/i18n/useT"
 import { Card } from "@/components/ui/card"
@@ -11,6 +12,8 @@ import { v2 } from "@/lib/theme"
 export default function ExportSettingsPage() {
   const t = useT()
   const [loading, setLoading] = useState(false)
+  // Тот же список, что и в документации: он сверяется тестом с выгрузкой на сервере.
+  const items = EXPORT_KEYS.map(k => t(`docsPage.export.item.${k}`)).join(", ")
 
   const download = async () => {
     setLoading(true)
@@ -34,7 +37,7 @@ export default function ExportSettingsPage() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
             <div style={{ fontSize: 13, color: v2.t1 }}>{t("settings.export.description")}</div>
-            <div style={{ fontSize: 11, color: v2.t3, marginTop: 2 }}>{t("settings.export.contentsHint")}</div>
+            <div style={{ fontSize: 11, color: v2.t3, marginTop: 2 }}>{t("settings.export.contentsHint", { items })}</div>
           </div>
           <Button variant="outline" onClick={download} disabled={loading}>
             {loading ? t("settings.export.preparing") : t("settings.export.downloadButton")}

@@ -8,3 +8,4 @@ from app.models.entities import (
 )
 from app.models.social import Lab, LabMember, HypothesisPost, PostComment, Follow, Repost
 from app.models.i18n import UIStringTranslation
+from app.models.personal_core_assignment import PersonalCoreAssignment

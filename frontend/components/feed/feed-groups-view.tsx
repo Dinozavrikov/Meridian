@@ -14,6 +14,10 @@ import { FeedListStyles } from "@/components/feed/feed-list-styles"
 import { FeedList } from "@/components/feed/feed-list"
 import { FeedViewToggle } from "@/components/feed/feed-view-toggle"
 import { useFeedViewMode } from "@/lib/feed-view-mode"
+import { useFeedPresence } from "@/lib/use-feed-presence"
+import { CoreRevealContext, useCoreReveal } from "@/lib/feed-reveal"
+import { CoreOrbit } from "@/components/feed/PersonalCoreButton"
+import { MyAssemblies } from "@/components/feed/my-assemblies"
 
 /** Лента карточками-досье: заголовок страницы, фильтры, список, плашка «Есть новое». split — страница ленты (колонка и
  *  правая панель), single — вкладка лаборатории (фильтры строкой над колонкой, без заголовка: он есть у страницы
@@ -36,6 +40,26 @@ export function FeedGroupsView({ scope, layout = "single", extras, showHeading =
   }, [sKey])
   const [viewMode, setViewMode] = useFeedViewMode()
   const q = useFeedGroups(scope, filter, initialPage)
+  const contextKey = `${scope.type}|${scope.type === "lab" ? String(scope.labId) : ""}|${filter.type ?? ""}|${filter.topic ?? ""}|${filter.mine ? "mine" : ""}`
+  const reduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const { displayGroups, exiting } = useFeedPresence({
+    groups: q.groups,
+    contextKey,
+    reduced,
+    list: viewMode === "list",
+  })
+
+  const listRef = useRef<HTMLElement>(null)
+  const reveal = useCoreReveal({
+    rootRef: listRef, keys: q.groups.map(g => g.key), loading: q.isLoading, list: viewMode === "list",
+    filtered: !!(filter.type || filter.topic || filter.mine), reduced, hasNextPage: !!q.hasNextPage,
+    fetchingNextPage: q.isFetchingNextPage, pageError: q.isFetchNextPageError, fetchNextPage: q.fetchNextPage,
+    sizeOf: key => q.groups.find(g => g.key === key)?.size,
+  })
+
   const sentinelRef = useInfiniteScrollSentinel(
     () => q.fetchNextPage(),
     !q.isLoading && !q.isFetchingNextPage && !!q.hasNextPage,
@@ -55,10 +79,14 @@ export function FeedGroupsView({ scope, layout = "single", extras, showHeading =
   }
 
   const failed = q.isError && q.groups.length === 0
+  const { mine, waiting, outside } = q.assemblies
+  // Включенный фильтр остается на виду и после того, как назначений не осталось: иначе его не выключить.
+  const offerMine = !!user && (mine + waiting + outside > 0 || !!filter.mine)
   // Метка «Новое» одинакова в обоих видах ленты.
   const isNewGroup = (g: FeedGroup) => isNewSince(g.activity, lastSeen) && !groupIsOnlyMine(g, user?.username)
 
   return (
+    <CoreRevealContext.Provider value={reveal.api}>
     <div className="mf" data-testid="feed-view" data-layout={layout}>
       <FeedStyles />
       <FeedListStyles />
@@ -71,6 +99,16 @@ export function FeedGroupsView({ scope, layout = "single", extras, showHeading =
       )}
       <div className={`mf-layout${layout === "single" ? " mf-single" : ""}`}>
         <aside className="mf-rail" aria-label={t("feedGroups.filtersLabel")}>
+          {offerMine && (
+            <div className="mf-box">
+              <div className="mf-facets">
+                <button type="button" className="mf-facet" data-testid="filter-mine" aria-pressed={!!filter.mine}
+                  onClick={() => setFilter(f => ({ ...f, mine: !f.mine }))}>
+                  <CoreOrbit />{t("myAssemblies.toggle")}<span className="n">{mine}</span>
+                </button>
+              </div>
+            </div>
+          )}
           <FeedGroupFilters
             typeCounts={q.typeCounts} allTotal={q.allTotal} activeType={filter.type}
             onType={type => setFilter(f => ({ ...f, type }))}
@@ -79,7 +117,16 @@ export function FeedGroupsView({ scope, layout = "single", extras, showHeading =
           {layout === "split" && extras ? <div className="mf-extras" data-testid="feed-extras">{extras}</div> : null}
         </aside>
 
-        <section className="mf-main" aria-busy={q.isLoading}>
+        <section ref={listRef} className="mf-main" aria-busy={q.isLoading}>
+          {reveal.notice && (
+            <div className="mf-reveal" role="status">
+              <span>{t(`feedReveal.${reveal.notice}`)}</span>
+              {reveal.notice === "filtered" && (
+                <button type="button" className="mf-link" onClick={() => setFilter({ type: null, topic: null })}>{t("feedReveal.reset")}</button>
+              )}
+              <button type="button" className="mf-link" onClick={reveal.dismiss}>{t("feedReveal.close")}</button>
+            </div>
+          )}
           <div className="mfl-toolbar"><FeedViewToggle mode={viewMode} onChange={setViewMode} /></div>
           {q.hasNew && (
             <div className="mf-banner">
@@ -103,23 +150,25 @@ export function FeedGroupsView({ scope, layout = "single", extras, showHeading =
           ) : q.groups.length === 0 ? (
             <div className="mf-state">
               <Globe size={32} aria-hidden="true" style={{ margin: "0 auto 12px", display: "block", opacity: 0.6 }} />
-              <p>{filter.type || filter.topic ? t("feedPage.emptyTitleFiltered") : t("feedPage.emptyTitleAll")}</p>
-              {scope.type === "public" && (
+              <p>{filter.mine ? t("myAssemblies.empty") : filter.type || filter.topic ? t("feedPage.emptyTitleFiltered") : t("feedPage.emptyTitleAll")}</p>
+              {scope.type === "public" && !filter.mine && (
                 <p className="sub">{user ? t("feedPage.emptySubtitleUser") : t("feedPage.emptySubtitleGuest")}</p>
               )}
             </div>
           ) : (
             viewMode === "list" ? (
-              <FeedList groups={q.groups} isNew={isNewGroup} />
+              <FeedList groups={displayGroups} isNew={isNewGroup} />
             ) : (
               <div>
-                {q.groups.map(g => (
-                  <FeedGroupCard
-                    key={g.key} group={g}
-                    isNew={isNewGroup(g)}
-                    onTopic={topic => setFilter(f => ({ ...f, topic }))}
-                  />
-                ))}
+                 {displayGroups.map(g => (
+                   <FeedGroupCard
+                     key={g.key} group={g}
+                     isNew={isNewGroup(g)}
+                     isExiting={exiting.has(g.key)}
+                     feedLabId={scope.type === "lab" ? scope.labId : null}
+                     onTopic={topic => setFilter(f => ({ ...f, topic }))}
+                   />
+                 ))}
               </div>
             )
           )}
@@ -139,8 +188,12 @@ export function FeedGroupsView({ scope, layout = "single", extras, showHeading =
               )}
             </>
           )}
+          {filter.mine && !q.isLoading && !failed && !q.hasNextPage && (
+            <MyAssemblies scope={scope} waiting={waiting} outside={outside} />
+          )}
         </section>
       </div>
     </div>
+    </CoreRevealContext.Provider>
   )
 }

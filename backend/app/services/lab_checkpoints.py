@@ -63,6 +63,7 @@ CHECKPOINT_BLOB_DIR = "attachments/checkpoint_blobs"
 # не попадёт в снимок, а то и утечёт личное).
 INCLUDED_CHILD_KINDS = frozenset({"comment", "tag", "image", "attachment", "source", "stage", "scale_value"})
 EXCLUDED_CHILD_KINDS: dict[str, str] = {
+    "personal_core": "личная настройка ленты пользователя, не содержимое",
     "comment_seen": "личное состояние «прочитано», не содержимое",
     "embedding": "производное (вектор), пересчитывается; чтение векторов вне services/embeddings.py запрещено",
     "reflection": "личные диалоги рефлексии (raw_dialogue_text) — не для общего снимка",

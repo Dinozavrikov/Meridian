@@ -7,7 +7,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { Ruler } from "@/components/ui/ruler"
-import { EntityQuickAddMenu } from "@/components/entities/entity-quick-add-menu"
+import { LabAwareAddMenu } from "@/components/entities/lab-aware-add-menu"
 import { HypForm } from "@/components/entities/hypothesis-form"
 import { Modal } from "@/components/ui/modal"
 import { DEFAULT_SCALES } from "@/lib/scales"
@@ -155,7 +155,7 @@ export function LabHypothesesRail({ parentType, parentId, allHyps, focusedId, on
                   )}
                   {canAddForecast && (
                     <div style={{ marginTop: 8 }}>
-                      <EntityQuickAddMenu entityType="hypothesis" entityId={h.id} entityName={h.name} labId={labId} />
+                      <LabAwareAddMenu parentLabId={labId ?? null} signedIn={!!user} entityType="hypothesis" entityId={h.id} entityName={h.name} />
                     </div>
                   )}
                 </div>

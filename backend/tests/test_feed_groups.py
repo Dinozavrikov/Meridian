@@ -2,7 +2,7 @@
 import random
 from datetime import datetime, timedelta, timezone
 
-from app.services.feed_groups import Edge, Node, _pick_kind, build_groups
+from app.services.feed_groups import Edge, Node, _pick_kind, build_groups, build_personal_cores, star_around
 
 T0 = datetime(2026, 11, 1, tzinfo=timezone.utc)
 TYPES = ["observation", "hypothesis", "prediction", "worldview", "question", "task"]
@@ -214,3 +214,73 @@ def test_star_around_members_are_exactly_the_neighbours_on_random_graphs():
         g = star_around(core, nodes, edges)
         assert set(g.members) == expected and g.size == 1 + len(expected)
         assert star_around(core, list(reversed(nodes)), list(reversed(edges))) == g
+
+
+def test_personal_cores_empty_assignments():
+    nodes = [n("observation", 1), n("hypothesis", 2)]
+    edges = [e(("observation", 1), ("hypothesis", 2))]
+    assert build_personal_cores([], nodes, edges) == []
+
+
+def test_personal_cores_one_valid():
+    nodes = [n("observation", 1), n("hypothesis", 2)]
+    edges = [e(("observation", 1), ("hypothesis", 2))]
+    g = build_personal_cores([("observation", 1)], nodes, edges)
+    assert len(g) == 1 and g[0].core == ("observation", 1)
+    assert g[0].members == (("hypothesis", 2),)
+
+
+def test_personal_cores_multiple_overlapping():
+    nodes = [n("observation", 1), n("hypothesis", 2), n("observation", 3)]
+    edges = [e(("observation", 1), ("hypothesis", 2)), e(("observation", 3), ("hypothesis", 2))]
+    g = build_personal_cores([("observation", 1), ("observation", 3)], nodes, edges)
+    assert len(g) == 2
+    assert {x.core for x in g} == {("observation", 1), ("observation", 3)}
+
+
+def test_personal_cores_no_neighbors():
+    nodes = [n("observation", 1), n("hypothesis", 2)]
+    edges = []
+    assert build_personal_cores([("observation", 1)], nodes, edges) == []
+
+
+def test_personal_cores_absent_core():
+    nodes = [n("observation", 1)]
+    edges = []
+    assert build_personal_cores([("hypothesis", 9)], nodes, edges) == []
+
+
+def test_personal_cores_deterministic():
+    nodes = [n("observation", i) for i in (1, 2, 3)]
+    edges = [e(("observation", 1), ("observation", 2)), e(("observation", 2), ("observation", 3))]
+    a = build_personal_cores([("observation", 2), ("observation", 1)], nodes, edges)
+    b = build_personal_cores([("observation", 1), ("observation", 2)], nodes, edges)
+    assert [x.core for x in a] == [x.core for x in b]
+
+
+def test_personal_cores_internal_edges():
+    nodes = [n("hypothesis", 1), n("observation", 2), n("observation", 3)]
+    edges = [e(("hypothesis", 1), ("observation", 2)), e(("hypothesis", 1), ("observation", 3)), e(("observation", 2), ("observation", 3), "подтверждает")]
+    g = build_personal_cores([("hypothesis", 1)], nodes, edges)
+    assert g[0].internal == ((("observation", 2), ("observation", 3), "подтверждает"),)
+
+
+def test_personal_cores_walk_edges_once():
+    """Соседи строятся один раз на все назначения; результат равен star_around для каждого ядра."""
+    from datetime import datetime, timezone
+    from app.services.feed_groups import Edge, Node, build_personal_cores, star_around
+
+    class Counted(list):
+        walks = 0
+        def __iter__(self):
+            self.walks += 1
+            return super().__iter__()
+
+    now = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    nodes = [Node(("observation", i), now) for i in range(1, 7)]
+    plain = [Edge(("observation", i), ("observation", i + 1), "\u0441\u0432\u044f\u0437\u0430\u043d\u043e") for i in range(1, 5)]
+    cores = [("observation", i) for i in range(1, 7)]
+    edges = Counted(plain)
+    got = build_personal_cores(cores, nodes, edges)
+    assert edges.walks == 1, edges.walks
+    assert {g.core: g for g in got} == {c: star_around(c, nodes, plain) for c in cores[:5]}

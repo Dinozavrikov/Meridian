@@ -12,6 +12,8 @@ import { Input, Textarea } from "@/components/ui/input"
 import { RichTextEditor } from "@/components/entities/rich-text-editor"
 import { Button } from "@/components/ui/button"
 import { VisibilitySelect } from "@/components/ui/visibility-select"
+import { LabLockedNote } from "@/components/entities/forms/form-parts"
+import { applyLabLock, isLabLocked } from "@/lib/lab-lock"
 import { LockedTargetChip } from "@/components/entities/locked-target-chip"
 import { useQuickCreateAndLink } from "@/lib/use-quick-create-and-link"
 import { useT } from "@/lib/i18n/useT"
@@ -69,7 +71,7 @@ export function QuickAddWorldviewModal({ open, onClose, targetType, targetId, ta
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    create.mutate({ ...form, status: "актуально", tags: [] })
+    create.mutate(applyLabLock({ ...form, status: "актуально", tags: [] }, labId))
   }
 
   return (
@@ -107,7 +109,9 @@ export function QuickAddWorldviewModal({ open, onClose, targetType, targetId, ta
             entityType="worldview" entityId={null} placeholder={t("worldview.refutingPlaceholder")}
             onPendingFileAdded={(url, file) => pendingFilesRef.current.set(url, file)} />
         </div>
-        <VisibilitySelect value={form.visibility} onChange={v => setForm(p => ({ ...p, visibility: v }))} labId={form.lab_id} onLabChange={id => setForm(p => ({ ...p, lab_id: id }))} labs={labs} accent={typeColor.worldview} />
+        {isLabLocked(labId) ? <LabLockedNote labId={labId} /> : (
+          <VisibilitySelect value={form.visibility} onChange={v => setForm(p => ({ ...p, visibility: v }))} labId={form.lab_id} onLabChange={id => setForm(p => ({ ...p, lab_id: id }))} labs={labs} accent={typeColor.worldview} />
+        )}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <Button type="button" variant="ghost" onClick={handleClose}>{t("actions.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={create.isPending}>{t("actions.save")}</Button>

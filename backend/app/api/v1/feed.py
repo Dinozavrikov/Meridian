@@ -7,10 +7,13 @@ from app.core.prediction_status import CLOSED_PREDICTION_STATUSES
 from app.db.session import get_db
 from app.models.entities import Observation, Hypothesis, Question, Prediction, Worldview, Link, Event, EntityHypothesis, EntityTag, Tag
 from app.services.html_truncate import truncate_html
-from app.services.feed_groups import Edge, Node, build_groups, star_around
+from app.services.feed_groups import Edge, Node, build_groups, star_around, build_personal_cores
 from app.models.social import EntityComment
-from app.models.social import Lab, LabMember, HypothesisPost, PostComment, ObservationPost, Repost
 from app.models.user import User
+from app.models.social import Lab, LabMember, HypothesisPost, PostComment, ObservationPost, Repost
+from app.models.personal_core_assignment import PersonalCoreAssignment
+from typing import Literal
+from app.core.lab_access import entity_visibility_filter
 from app.core.deps import get_current_user, get_current_user_optional
 from app.services.repost import ENTITY_MODELS, extract_content, build_entity, compose_repost_body, split_comment_content
 from app.core.lab_access import get_live, links_alive, parent_alive_subquery, get_entity_for_view
@@ -63,6 +66,8 @@ class FeedItem(BaseModel):
     # только карточки-группы (/feed/groups/*): заметки к наблюдению
     note_count: int = 0
     notes: list[FeedNoteOut] = []
+    is_personal_core: bool = False
+    has_links: Optional[bool] = None   # связи внутри этой выдачи (лента или страница записи); None - не считается
 
 
 class PostIn(StrictIn):
@@ -325,6 +330,8 @@ class FeedGroupOut(BaseModel):
     activity: datetime             # последняя активность в карточке — по ней порядок
     size: int
     topics: list[str]
+    mine: bool = False             # это сборка зрителя (центр назначил он сам, есть хотя бы один участник)
+    has_auto_card: bool = False    # только для mine в ленте: автоматическая карточка с тем же центром есть без назначений
 
 
 class TopicCountOut(BaseModel):
@@ -340,6 +347,10 @@ class FeedGroupsPage(BaseModel):
     total_pages: int
     type_counts: dict[str, int] = {}   # число карточек, где есть запись этого типа
     topics: list[TopicCountOut] = []
+    # Назначения зрителя в этой ленте: собраны, ждут связей, записи в ленте нет. Фильтры на счетчики не влияют.
+    mine_count: int = 0
+    waiting_count: int = 0
+    outside_count: int = 0
 
 
 def _utc(dt: datetime) -> datetime:
@@ -492,7 +503,7 @@ def _ref_out(k, items: dict) -> FeedRefOut:
                       translatable=bool(it and it.title), author_username=(it.author_username if it else ""))
 
 
-def _group_out(g, topics, items: dict) -> Optional[FeedGroupOut]:
+def _group_out(g, topics, items: dict, mine: bool = False, has_auto_card: bool = False) -> Optional[FeedGroupOut]:
     if g.core not in items:
         return None   # запись удалили между запросами
     return FeedGroupOut(
@@ -502,14 +513,32 @@ def _group_out(g, topics, items: dict) -> Optional[FeedGroupOut]:
                   for a, b, kind in g.internal if a in items and b in items],
         outside=[_ref_out(o, items) for o in g.outside if o in items],
         activity=g.activity, size=g.size, topics=sorted(topics),
+        mine=mine, has_auto_card=has_auto_card,
     )
 
 
-async def _group_feed(db: AsyncSession, *, lab_id: Optional[int], is_member: bool, page: int, page_size: int,
-                      types: Optional[set[str]], topic: Optional[str]) -> FeedGroupsPage:
-    """Видимость читается у самой записи (не из копии в events), поэтому «сделал приватной», «вышла из лабы»,
-    «удалена» не оставляют следов. События дают только время активности — и только те, что видны сейчас.
-    Лента лабы: участник видит lab+public записи лабы, не-участник публичной лабы — только public."""
+async def _assignment_keys(db: AsyncSession, user_id: Optional[int]) -> list[tuple[str, int]]:
+    """Личные назначения зрителя; у гостя их нет."""
+    if user_id is None:
+        return []
+    rows = (await db.execute(
+        select(PersonalCoreAssignment.entity_type, PersonalCoreAssignment.entity_id)
+        .where(PersonalCoreAssignment.user_id == user_id)
+    )).all()
+    return [(r[0], r[1]) for r in rows]
+
+
+def _mark_viewer_state(items, edges: list[Edge], assignment_keys: list[tuple[str, int]]) -> None:
+    """Единое правило для ленты и страницы записи: связи только из этой выдачи, назначения только зрителя."""
+    assigned = set(assignment_keys)
+    linked = {k for e in edges if e.a != e.b for k in (e.a, e.b)}
+    for it in items:
+        it.is_personal_core = (it.type, it.entity_id) in assigned
+        it.has_links = (it.type, it.entity_id) in linked
+
+
+async def _scope_records(db: AsyncSession, lab_id: Optional[int], is_member: bool) -> dict[tuple[str, int], datetime]:
+    """Записи выбранной ленты и время их создания."""
     created: dict[tuple[str, int], datetime] = {}
     for etype, model in ENTITY_MODELS.items():
         q = select(model.id, model.created_at).where(model.deleted_at.is_(None))
@@ -520,8 +549,19 @@ async def _group_feed(db: AsyncSession, *, lab_id: Optional[int], is_member: boo
                         model.visibility.in_(("lab", "public") if is_member else ("public",)))
         for rid, ts in (await db.execute(q)).all():
             created[(etype, rid)] = _utc(ts)
-    if not created:
-        return FeedGroupsPage(groups=[], page=page, page_size=page_size, total=0, total_pages=1)
+    return created
+
+
+async def _group_feed(db: AsyncSession, *, lab_id: Optional[int], is_member: bool, page: int, page_size: int,
+                       types: Optional[set[str]], topic: Optional[str], user_id: Optional[int] = None,
+                       mine: bool = False) -> FeedGroupsPage:
+    """Видимость читается у самой записи (не из копии в events), поэтому «сделал приватной», «вышла из лабы»,
+    «удалена» не оставляют следов. События дают только время активности — и только те, что видны сейчас.
+    Лента лабы: участник видит lab+public записи лабы, не-участник публичной лабы — только public."""
+    created = await _scope_records(db, lab_id, is_member)
+    if not created:   # в пустой ленте все назначения зрителя находятся вне ее
+        return FeedGroupsPage(groups=[], page=page, page_size=page_size, total=0, total_pages=1,
+                              outside_count=len(await _assignment_keys(db, user_id)))
 
     ids_by_type: dict[str, set[int]] = defaultdict(set)
     for t, i in created:
@@ -554,8 +594,33 @@ async def _group_feed(db: AsyncSession, *, lab_id: Optional[int], is_member: boo
     edges = await _edges_for(db, ids_by_type)   # только между записями этой ленты
     tags_of = await _tags_for(db, ids_by_type)
 
+    nodes = [Node(k, ts) for k, ts in activity.items()]
+    auto_groups = build_groups(nodes, edges)
+
+    assignment_keys = await _assignment_keys(db, user_id)
+
+    personal_groups = build_personal_cores(assignment_keys, nodes, edges) if assignment_keys else []
+
+    # Ядра автоматической группировки с хотя бы одним участником: для has_auto_card.
+    auto_cores_with_members = {g.core for g in auto_groups if g.size >= 2}
+    assigned_cores = set(assignment_keys)
+
+    seen_cores = set()
+    combined = []
+    for g in personal_groups:
+        if g.core in seen_cores:
+            continue
+        seen_cores.add(g.core)
+        combined.append(g)
+    for g in auto_groups:
+        if g.core in seen_cores:
+            continue
+        seen_cores.add(g.core)
+        combined.append(g)
+    combined.sort(key=lambda g: (g.activity, g.core), reverse=True)
+
     info = []
-    for g in build_groups([Node(k, ts) for k, ts in activity.items()], edges):
+    for g in combined:
         keys = (g.core, *g.members)
         info.append((g, {k[0] for k in keys}, set().union(*(tags_of.get(k, set()) for k in keys))))
 
@@ -565,40 +630,129 @@ async def _group_feed(db: AsyncSession, *, lab_id: Optional[int], is_member: boo
               for n, c in sorted(topic_counts.items(), key=lambda x: (-x[1], x[0]))[:30]]
 
     want_topic = topic.strip().lower() if topic else None
-    shown = [x for x in info if (not types or x[1] & types) and (not want_topic or want_topic in x[2])]
+    mine_cores = {g.core for g in personal_groups}
+    shown = [x for x in info if (not types or x[1] & types) and (not want_topic or want_topic in x[2])
+             and (not mine or x[0].core in mine_cores)]
     total = len(shown)
     page_infos = shown[(page - 1) * page_size: page * page_size]
 
     objs = await _load_objs(db, [k for g, _, _ in page_infos for k in (g.core, *g.members, *g.outside)])
     items = await _items_from(db, objs)
+    _mark_viewer_state(items.values(), edges, assignment_keys)
     await _decorate(db, [items[k] for g, _, _ in page_infos for k in (g.core, *g.members) if k in items],
                     NOTES_PER_CARD)
-    out = [o for g, _, tg in page_infos if (o := _group_out(g, tg, items)) is not None]
+    out = [o for g, _, tg in page_infos if (o := _group_out(g, tg, items,
+        mine=(g.core in assigned_cores and g.size >= 2),
+        has_auto_card=(g.core in assigned_cores and g.size >= 2 and g.core in auto_cores_with_members),
+    )) is not None]
     return FeedGroupsPage(
         groups=out, page=page, page_size=page_size, total=total,
         total_pages=max(1, ceil(total / page_size)), type_counts=dict(type_counts), topics=topics,
+        mine_count=len(mine_cores),
+        waiting_count=sum(1 for k in assigned_cores if k in created and k not in mine_cores),
+        outside_count=sum(1 for k in assigned_cores if k not in created),
     )
 
 
 @router.get("/groups/public", response_model=FeedGroupsPage)
 async def public_feed_groups(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=50),
                              types: Optional[str] = Query(None, description="Через запятую: observation,hypothesis,..."),
-                             topic: Optional[str] = Query(None),
+                             topic: Optional[str] = Query(None), mine: bool = Query(False),
+                             user: Optional[User] = Depends(get_current_user_optional),
                              db: AsyncSession = Depends(get_db)):
     return await _group_feed(db, lab_id=None, is_member=False, page=page, page_size=page_size,
-                             types=_parse_types(types), topic=topic)
+                             types=_parse_types(types), topic=topic, user_id=(user.id if user else None), mine=mine)
+
+
+async def _lab_feed_access(db: AsyncSession, lab_id: int, user_id: int) -> bool:
+    """Пускает в ленту лаборатории и сообщает, участник ли зритель."""
+    member = await db.scalar(select(LabMember).where(LabMember.lab_id == lab_id, LabMember.user_id == user_id))
+    lab = await db.get(Lab, lab_id)
+    if not lab or (not lab.is_public and not member):
+        raise HTTPException(403, "Нет доступа")
+    return bool(member)
 
 
 @router.get("/groups/lab/{lab_id}", response_model=FeedGroupsPage)
 async def lab_feed_groups(lab_id: int, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=50),
                           types: Optional[str] = Query(None), topic: Optional[str] = Query(None),
+                          mine: bool = Query(False),
                           user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    member = await db.scalar(select(LabMember).where(LabMember.lab_id == lab_id, LabMember.user_id == user.id))
-    lab = await db.get(Lab, lab_id)
-    if not lab or (not lab.is_public and not member):
-        raise HTTPException(403, "Нет доступа")
-    return await _group_feed(db, lab_id=lab_id, is_member=bool(member), page=page, page_size=page_size,
-                             types=_parse_types(types), topic=topic)
+    is_member = await _lab_feed_access(db, lab_id, user.id)
+    return await _group_feed(db, lab_id=lab_id, is_member=is_member, page=page, page_size=page_size,
+                             types=_parse_types(types), topic=topic, user_id=user.id, mine=mine)
+
+
+# — Назначения зрителя, у которых нет карточки в выбранной ленте —
+
+class AssignmentOut(BaseModel):
+    entity_type: str
+    entity_id: int
+    assigned_at: datetime
+    accessible: bool                 # false: ни названия, ни причины недоступности не сообщаем
+    title: Optional[str] = None
+    preview: Optional[str] = None
+
+
+class AssignmentsPage(BaseModel):
+    items: list[AssignmentOut]
+    total: int
+    page: int
+    total_pages: int
+
+
+async def _assignment_list(db: AsyncSession, *, lab_id: Optional[int], is_member: bool, user_id: int,
+                           bucket: str, page: int, page_size: int) -> AssignmentsPage:
+    """waiting: запись есть в ленте, но связей в ней нет. outside: записи в ленте нет."""
+    rows = (await db.execute(
+        select(PersonalCoreAssignment).where(PersonalCoreAssignment.user_id == user_id)
+        .order_by(PersonalCoreAssignment.created_at.desc(), PersonalCoreAssignment.id.desc())
+    )).scalars().all()
+    created = await _scope_records(db, lab_id, is_member) if rows else {}
+    if bucket == "outside":
+        picked = [r for r in rows if (r.entity_type, r.entity_id) not in created]
+    else:
+        ids_by_type: dict[str, set[int]] = defaultdict(set)
+        for t, i in created:
+            ids_by_type[t].add(i)
+        edges = await _edges_for(db, ids_by_type) if created else []
+        linked = {k for e in edges if e.a != e.b and e.a in created and e.b in created for k in (e.a, e.b)}
+        picked = [r for r in rows if (k := (r.entity_type, r.entity_id)) in created and k not in linked]
+    chunk = picked[(page - 1) * page_size: page * page_size]
+    wanted: dict[str, set[int]] = defaultdict(set)
+    for r in chunk:
+        wanted[r.entity_type].add(r.entity_id)
+    objs = {}
+    for etype, ids in wanted.items():   # по запросу на тип записи, а не на каждое назначение
+        model = ENTITY_MODELS[etype]
+        found = await db.execute(select(model).where(model.id.in_(ids), entity_visibility_filter(model, user_id)))
+        objs.update({(etype, o.id): o for o in found.scalars().all()})
+    shown = await _items_from(db, objs)
+    items = []
+    for r in chunk:
+        it = shown.get((r.entity_type, r.entity_id))
+        items.append(AssignmentOut(
+            entity_type=r.entity_type, entity_id=r.entity_id, assigned_at=_utc(r.created_at),
+            accessible=it is not None, title=it.title if it else None, preview=it.preview if it else None))
+    return AssignmentsPage(items=items, total=len(picked), page=page,
+                           total_pages=max(1, ceil(len(picked) / page_size)))
+
+
+@router.get("/groups/public/assignments", response_model=AssignmentsPage)
+async def public_feed_assignments(bucket: Literal["waiting", "outside"] = Query(...),
+                                  page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=50),
+                                  user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _assignment_list(db, lab_id=None, is_member=False, user_id=user.id,
+                                  bucket=bucket, page=page, page_size=page_size)
+
+
+@router.get("/groups/lab/{lab_id}/assignments", response_model=AssignmentsPage)
+async def lab_feed_assignments(lab_id: int, bucket: Literal["waiting", "outside"] = Query(...),
+                               page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=50),
+                               user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    is_member = await _lab_feed_access(db, lab_id, user.id)
+    return await _assignment_list(db, lab_id=lab_id, is_member=is_member, user_id=user.id,
+                                  bucket=bucket, page=page, page_size=page_size)
 
 
 # — Репост: любая сущность → любая сущность, в личное или в лабораторию —
@@ -836,8 +990,12 @@ async def feed_group_of_entity(entity_type: str, entity_id: int,
     g = star_around(core, [Node(k, _utc(o.created_at)) for k, o in objs.items()], edges)
     keys = (g.core, *g.members)
     items = await _items_from(db, objs, full={core})
+    assignment_keys_page = await _assignment_keys(db, user.id if user else None)
+    _mark_viewer_state(items.values(), edges, assignment_keys_page)
     await _decorate(db, [items[k] for k in keys], 50)
-    return _group_out(g, set().union(*(tags_of.get(k, set()) for k in keys)), items)
+    assigned_cores_page = set(assignment_keys_page)
+    return _group_out(g, set().union(*(tags_of.get(k, set()) for k in keys)), items,
+        mine=(g.core in assigned_cores_page and g.size >= 2), has_auto_card=False)
 
 
 # — Блог-посты гипотезы (легаси, без изменений — используется отдельно) —

@@ -1,5 +1,7 @@
 "use client"
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react"
+import { animateExit, prefersReducedMotion } from "@/lib/feed-motion"
+import { pluralKey } from "@/lib/i18n/ru-plural"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check, ChevronDown, ChevronUp, Globe, Link2, MessageCircle, Pencil, Repeat, StickyNote, X } from "lucide-react"
@@ -16,10 +18,11 @@ import { askConfirmText } from "@/lib/confirm"
 import { toast } from "@/lib/toast"
 import { obsApi, hypApi, predApi, wvApi, questionApi, taskApi, trashApi } from "@/lib/api"
 import { Avatar } from "@/components/ui/avatar"
-import { EntityQuickAddMenu } from "@/components/entities/entity-quick-add-menu"
+import { LabAwareAddMenu } from "@/components/entities/lab-aware-add-menu"
 import { RepostModal } from "@/components/feed/repost-modal"
 import { RepostQuote } from "@/components/feed/repost-quote"
 import { MaturationStepper } from "@/components/feed/maturation-stepper"
+import { PersonalCoreButton, type PersonalCoreContext, CoreOrbit } from "@/components/feed/PersonalCoreButton"
 import { VerifyTrack } from "@/components/feed/verify-track"
 import { GroupGraph } from "@/components/feed/group-graph"
 import { RichHtml } from "@/components/entities/rich-html"
@@ -33,7 +36,6 @@ import {
 const ENTITY_API: Record<string, { delete: (id: number) => Promise<any> }> = {
   observation: obsApi, hypothesis: hypApi, prediction: predApi, worldview: wvApi, question: questionApi, task: taskApi,
 }
-const QUICK_ADD = new Set(["observation", "hypothesis", "prediction", "worldview", "question"])
 const NEUTRAL = "#8892A6"
 const AVATAR_SIZE = 40   // крупный аватар: автор — часть доверия к записи, а не мелкая подпись
 const cvar = (c: string): CSSProperties => ({ ["--c" as string]: c })
@@ -48,27 +50,44 @@ function RelationMark({ kind, label }: { kind: RelationKind; label: string }) {
   )
 }
 
-function MemberRow({ item, kind, label, text, typeLabel }: {
-  item: FeedItem; kind: RelationKind; label: string; text: string; typeLabel: string
+function MemberRow({ item, kind, label, text, typeLabel, viewerReady }: {
+  item: FeedItem; kind: RelationKind; label: string; text: string; typeLabel: string;
+  /** Данные участника пришли с правами зрителя — перед этим его кнопку ядра не показывать. */
+  viewerReady?: boolean
 }) {
   return (
-    <Link href={safeEntityHref(item.type, item.entity_id)} className="mf-row" data-testid="feed-member">
-      <RelationMark kind={kind} label={label} />
-      <span className="mf-row-t">{text}</span>
-      {(item.note_count ?? 0) > 0 && (
-        <span className="mf-count"><StickyNote size={11} aria-hidden="true" />{item.note_count}</span>
+    <div className="mf-member">
+      <Link href={safeEntityHref(item.type, item.entity_id)} className="mf-row" data-testid="feed-member">
+        <RelationMark kind={kind} label={label} />
+        <span className="mf-row-t">{text}</span>
+        {(item.note_count ?? 0) > 0 && (
+          <span className="mf-count"><StickyNote size={11} aria-hidden="true" />{item.note_count}</span>
+        )}
+        {(item.comment_count ?? 0) > 0 && (
+          <span className="mf-count"><MessageCircle size={11} aria-hidden="true" />{item.comment_count}</span>
+        )}
+        <span className="mf-chip" style={cvar(typeColor[item.type] ?? NEUTRAL)}>{typeLabel}</span>
+      </Link>
+      {viewerReady !== false && (
+        <PersonalCoreButton entityType={item.type} entityId={item.entity_id} isPersonalCore={item.is_personal_core}
+          hasLinks={item.has_links} context="feed" variant="compact" />
       )}
-      {(item.comment_count ?? 0) > 0 && (
-        <span className="mf-count"><MessageCircle size={11} aria-hidden="true" />{item.comment_count}</span>
-      )}
-      <span className="mf-chip" style={cvar(typeColor[item.type] ?? NEUTRAL)}>{typeLabel}</span>
-    </Link>
+    </div>
   )
 }
 
 /** full — карточка на странице обсуждения: всё раскрыто, текст целиком, без кнопки «Обсуждение» (мы уже на ней). */
-export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
-  group: FeedGroup; isNew?: boolean; onTopic?: (topic: string) => void; full?: boolean
+export function FeedGroupCard({ group, isNew = false, onTopic, full = false, isExiting = false, coreState, context = "feed", viewerReady = true, feedLabId = null }: {
+  group: FeedGroup; isNew?: boolean; onTopic?: (topic: string) => void; full?: boolean; isExiting?: boolean;
+  /** Состояние ядра карточки/страницы. null — действие не показывать, пока данные не загрузились;
+   *  не задано — брать из группы (обычная лента). */
+  coreState?: { isPersonalCore: boolean; hasLinks: boolean } | null;
+  /** "feed" — лента, "page" — страница обсуждения: меняет текст подсказки без связей. */
+  context?: PersonalCoreContext;
+  /** Данные группы пришли с правами зрителя — перед этим кнопки ядра участников не показывать. */
+  viewerReady?: boolean;
+  /** Лента лаборатории, в которой показана карточка; в общей ленте null. */
+  feedLabId?: number | null
 }) {
   const t = useT()
   const typeRu = useTypeRu() as Record<string, string>
@@ -81,6 +100,10 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
   const [internalOpen, setInternalOpen] = useState(full)
   const [repostOpen, setRepostOpen] = useState(false)
   const [guestPromptOpen, setGuestPromptOpen] = useState(false)
+  const [assemblyOpen, setAssemblyOpen] = useState(false)
+  if (assemblyOpen && !group.mine) setAssemblyOpen(false)   // новая сборка той же записи начинается закрытой
+
+  const coreReady = coreState !== null
 
   // Системные слова (статус записи, свои типы связей из словаря бэкенда) переводятся динамическим каналом;
   // пользовательский текст записей — контентным (ct/ensure ниже).
@@ -205,6 +228,7 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
       toast({ message: typeof detail === "string" ? detail : t("feedCard.deleteFailed"), tone: "error" })
     },
   })
+
   const handleDelete = async () => {
     if (await askConfirmText(t("feedCard.confirmDelete"), t("feedCard.confirmDeleteLabel"))) del.mutate()
   }
@@ -219,8 +243,28 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
   const noteCount = core.type === "observation" ? core.note_count ?? 0 : 0
   const ecd = core.expected_check_date as any
 
+  const cardRef = useRef<HTMLElement>(null)
+  // Выходящая карточка не должна удерживать фокус. Снимаем его через blur(): у body без tabindex вызов focus()
+  // ничего не делает, а одного inert мало, он убирает фокус с задержкой.
+  useEffect(() => {
+    if (!isExiting) return
+    const active = document.activeElement
+    if (active instanceof HTMLElement && cardRef.current?.contains(active)) active.blur()
+  }, [isExiting])
+
+  useLayoutEffect(() => {
+    if (!isExiting || !cardRef.current || prefersReducedMotion()) return
+    const frames = animateExit(cardRef.current)
+    return () => frames.forEach(f => f.cancel())   // карточка вернулась: показываем ее как есть
+  }, [isExiting])
+
+  // Записи без связей вместо назначения ядром предлагаем связать ее: то же меню, сразу в режиме привязки.
+  const needsLink = !!user && coreReady && (coreState?.hasLinks ?? core.has_links) === false
+  // Лаборатория, из которой добавляют запись: лаборатория этой ленты или, на странице записи, лаборатория самой записи.
+  const parentLabId = context === "page" ? (core.visibility === "private" ? null : core.lab_id ?? null) : feedLabId
+
   return (
-    <article className="mf-card" data-testid="feed-group">
+    <article ref={cardRef} data-group-key={group.key} className={`mf-card${group.mine ? " mf-card--mine" : ""}${isExiting ? " mf-card-exit" : ""}`} data-testid="feed-group" inert={isExiting} aria-hidden={isExiting} style={isExiting ? { pointerEvents: "none" } : undefined}>
       <header>
         <div className="mf-head-row">
           <Link href={profileHref} className="mf-av" aria-hidden="true" tabIndex={-1}>
@@ -252,7 +296,23 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
             <span className="mf-pill" data-testid="feed-status" style={cvar(statusColor[core.status] ?? NEUTRAL)}>{dtStatus(core.status)}</span>
           )}
           {isNew && <span className="mf-new" data-testid="feed-new">{t("feedGroups.newBadge")}</span>}
+          {group.mine && (
+            <button type="button" className="mf-mine" data-assigned="true" aria-expanded={assemblyOpen}
+              onClick={() => setAssemblyOpen(open => !open)}>
+              <CoreOrbit /><span>{t("assembly.mineLabel")}</span>
+            </button>
+          )}
         </div>
+        {group.mine && assemblyOpen && (
+          <div className="mf-assembly">
+            <p>{t(full ? "assembly.explanationPage" : "assembly.explanationFeed")}</p>
+            <p>{t("assembly.explanationPrivate")}</p>
+            <p>{t("assembly.explanationKeep")}</p>
+            {group.has_auto_card && <p>{t("assembly.explanationAuto")}</p>}
+            <PersonalCoreButton entityType={core.type} entityId={core.entity_id} isPersonalCore hasLinks
+              context={context} variant="full" />
+          </div>
+        )}
       </header>
 
       {core.repost_of ? <RepostQuote repostOf={core.repost_of} /> : null}
@@ -279,16 +339,18 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
                   {bal.related > 0 && <i className="mf-seg-neu" data-count={bal.related} style={{ flex: bal.related }} />}
                 </div>
                 <div className="mf-legend" data-testid="feed-legend">
-                  {bal.confirm > 0 && <span><b>{bal.confirm}</b> {t("feedGroups.legendConfirm")}</span>}
-                  {bal.refute > 0 && <span><b>{bal.refute}</b> {t("feedGroups.legendRefute")}</span>}
+                  {bal.confirm > 0 && <span><b>{bal.confirm}</b> {t(pluralKey("feedGroups.legendConfirm", bal.confirm))}</span>}
+                  {bal.refute > 0 && <span><b>{bal.refute}</b> {t(pluralKey("feedGroups.legendRefute", bal.refute))}</span>}
                   {bal.related > 0 && <span><b>{bal.related}</b> {t("feedGroups.legendRelated")}</span>}
                 </div>
               </>
             )}
             {shown.map(m => (
               <MemberRow key={`${m.item.type}:${m.item.entity_id}`} item={m.item} kind={relationKind(m.relation)}
-                label={relLabel(m.relation)} text={textOf(m.item)} typeLabel={typeRu[m.item.type] ?? m.item.type} />
+                label={relLabel(m.relation)} text={textOf(m.item)} typeLabel={typeRu[m.item.type] ?? m.item.type}
+                viewerReady={viewerReady} />
             ))}
+
             {hidden > 0 && (
               <button type="button" className="mf-link" data-testid="feed-more" onClick={() => setExpanded(true)}>
                 <ChevronDown size={12} aria-hidden="true" />{t("feedGroups.moreMembers", { n: hidden })}
@@ -352,6 +414,12 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
       )}
 
       <footer className="mf-foot">
+        {/* При раскрытом объяснении то же действие уже есть в нем. */}
+        {coreReady && !(group.mine && assemblyOpen) && (
+          <PersonalCoreButton entityType={core.type} entityId={core.entity_id}
+            isPersonalCore={coreState?.isPersonalCore ?? core.is_personal_core}
+            hasLinks={coreState?.hasLinks ?? core.has_links} context={context} variant="full" />
+        )}
         {!full && (
           <Link href={discussionHref} className="mf-btn" data-testid="feed-discussion"
             aria-label={t("feedGroups.discussionAria", { n: commentCount })}>
@@ -375,10 +443,9 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
           )}
         </span>
 
-        {QUICK_ADD.has(core.type) && (
-          <EntityQuickAddMenu entityType={core.type as EntityType} entityId={core.entity_id}
-            entityName={core.title || corePreview.slice(0, 80)} />
-        )}
+        <LabAwareAddMenu parentLabId={parentLabId} signedIn={!!user} entityType={core.type as EntityType} entityId={core.entity_id}
+          entityName={core.title || corePreview.slice(0, 80)}
+          triggerLabel={needsLink ? t("personalCore.link") : undefined} defaultMode={needsLink ? "link" : "create"} />
 
         <span className="mf-foot-r">
           {check && (
@@ -401,6 +468,7 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false }: {
         <RepostModal sourceType={discussionType} sourceId={discussionId}
           sourceTitle={core.title || corePreview.slice(0, 60)} onClose={() => setRepostOpen(false)} />
       )}
+
     </article>
   )
 }

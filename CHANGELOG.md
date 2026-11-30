@@ -8,6 +8,26 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Added
+
+- Feed assemblies: gather a card of your own around any record in the feed or on its discussion page, holding the records of that feed linked to it directly. Only you see the assembly, and the visibility and links of the records stay as they were. The card is marked as your assembly, explains itself and can be taken apart in one action.
+- After you assemble a card, the feed brings it into view, loading further pages if needed, and says so when a filter hides it. Cards leave, appear and change places smoothly, and stay still under reduced motion.
+- A feed filter for your assemblies, with lists of those still waiting for links and those whose record is not in the chosen feed. A record you can no longer open is listed without its title or text.
+- A record with no linked records in the feed offers linking at the bottom of its card, and task cards now have the menu for adding related records.
+
+### Changed
+
+- The data export includes your feed assemblies, and the export settings page takes the list of contents from the same source as the documentation.
+
+### Fixed
+
+- In a public laboratory, the task, question and belief forms opened from the hypotheses list showed laboratory visibility while the record was saved as public. All creation forms opened from a laboratory now state the resulting visibility instead of offering a choice.
+- A record that a member creates from a laboratory feed card or from the discussion page of a laboratory record now belongs to that laboratory. It used to be private by default and did not appear there.
+- People who are not members of a public laboratory get ordinary creation forms from its hypotheses list, which used to attach the record to the laboratory and be rejected.
+- A translation is accepted only when it can be matched to its source reliably. Missing strings are requested again and otherwise stay untranslated, instead of being filled in by their order in the answer.
+- The feed now refreshes after linking existing records, and after undoing that link.
+- The evidence legend on feed cards now agrees the Russian verb with the number.
+
 ## [0.23.1] - 2026-11-28
 
 ### Changed

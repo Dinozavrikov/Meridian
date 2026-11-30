@@ -58,13 +58,20 @@ def _to_model_payload(to_translate: dict[str, str]) -> tuple[dict[str, str], dic
     текст в модель дважды (ключом и значением) незачем: на выходе модель печатает ключи обратно,
     а генерация упирается в пропускную способность памяти видеокарты (замер 20.09: 30 строк —
     61 с против 25 с с короткими ключами, результат равного качества по проверке остатков
-    кириллицы). Такие ключи заменяем порядковыми номерами и после перевода возвращаем обратно.
+    кириллицы). Такие ключи заменяем метками из хеша текста и после перевода возвращаем обратно.
+    Порядковые номера не годятся: пропустив строку и перенумеровав остальные, модель сдвинула бы переводы.
     Обычные ключи (a.b) не трогаем — они дают модели контекст.
     Возвращает (то, что уходит модели, обратное соответствие ключ_для_модели -> исходный ключ)."""
     wire: dict[str, str] = {}
     back: dict[str, str] = {}
-    for i, (key, text) in enumerate(to_translate.items()):
-        wire_key = str(i) if key == text and str(i) not in to_translate else key
+    for key, text in to_translate.items():
+        wire_key = key
+        if key == text:
+            wire_key = "k" + _hash(text)[:6]
+            n = 1
+            while wire_key in to_translate or wire_key in wire:
+                wire_key = f"k{_hash(text)[:6]}-{n}"
+                n += 1
         wire[wire_key] = text
         back[wire_key] = key
     return wire, back
@@ -148,7 +155,7 @@ async def ensure_ui_translations(db: AsyncSession, locale: str, strings: dict[st
             await db.execute(stmt)
         await db.commit()
 
-    return EnsureResponse(translations=result)
+    return EnsureResponse(translations=result, missing=[k for k in to_translate if k not in result])
 
 
 @router.post("/ensure/{locale}", response_model=EnsureResponse)
@@ -308,4 +315,4 @@ async def ensure_content_translations(
             await db.execute(stmt)
         await db.commit()
 
-    return EnsureContentResponse(translations=result)
+    return EnsureContentResponse(translations=result, missing=[k for k in to_translate if k not in result])

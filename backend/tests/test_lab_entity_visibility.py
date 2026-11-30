@@ -39,7 +39,20 @@ def _hyp(lab_id, visibility):
             "lab_id": lab_id, "visibility": visibility}
 
 
-CASES = [("observations", _obs), ("predictions", _pred), ("hypotheses", _hyp)]
+def _task(lab_id, visibility):
+    return {"name": "task", "description": "body", "lab_id": lab_id, "visibility": visibility}
+
+
+def _question(lab_id, visibility):
+    return {"title": "question", "text": "body", "date_created": "2026-08-15", "lab_id": lab_id, "visibility": visibility}
+
+
+def _worldview(lab_id, visibility):
+    return {"date": "2026-08-15", "belief": "belief", "lab_id": lab_id, "visibility": visibility}
+
+
+CASES = [("observations", _obs), ("predictions", _pred), ("hypotheses", _hyp),
+         ("tasks", _task), ("questions", _question), ("worldview", _worldview)]
 IDS = [c[0] for c in CASES]
 
 
@@ -82,6 +95,44 @@ async def test_private_lab_keeps_entity_lab_even_if_client_sent_public(client, k
     assert (await client.get(f"/api/v1/{kind}/{created['id']}")).status_code == 200
     await _login(client, f"vl_out{n}")
     assert (await client.get(f"/api/v1/{kind}/{created['id']}")).status_code in (403, 404)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind,body", CASES, ids=IDS)
+async def test_member_record_belongs_to_the_lab(client, kind, body):
+    """Участник (не владелец) создает из лаборатории: запись сохраняется в ней,
+    даже если клиент прислал private."""
+    n = next(_seq)
+    await create_test_user(f"vj_owner{n}")
+    member = await create_test_user(f"vj_member{n}")
+    await _login(client, f"vj_owner{n}")
+    lab = await _create_lab(client, f"Join V{n}", is_public=False)
+    await add_lab_member(lab["id"], member.id)
+
+    await _login(client, f"vj_member{n}")
+    r = await client.post(f"/api/v1/{kind}/", json=body(lab["id"], "private"))
+    assert r.status_code == 201, r.text
+    saved = (await client.get(f"/api/v1/{kind}/{r.json()['id']}")).json()
+    assert (saved["lab_id"], saved["visibility"]) == (lab["id"], "lab")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind,body", CASES, ids=IDS)
+async def test_outsider_cannot_attach_a_record_to_a_public_lab(client, kind, body):
+    """На этом держится LabAwareAddMenu: посторонний видит публичную лабораторию,
+    но lab_id от него сервер отклоняет, а без lab_id запись создается."""
+    n = next(_seq)
+    await create_test_user(f"vo_owner{n}")
+    await create_test_user(f"vo_out{n}")
+    await _login(client, f"vo_owner{n}")
+    lab = await _create_lab(client, f"Open V{n}", is_public=True)
+
+    await _login(client, f"vo_out{n}")
+    r = await client.post(f"/api/v1/{kind}/", json=body(lab["id"], "public"))
+    assert r.status_code == 403, r.text
+    r = await client.post(f"/api/v1/{kind}/", json=body(None, "private"))
+    assert r.status_code == 201, r.text
+    assert r.json()["visibility"] == "private"
 
 
 @pytest.mark.asyncio

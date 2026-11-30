@@ -67,7 +67,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.api.v1 import trash
+from app.api.v1 import personal_cores, trash
 
 for router in [
     auth.router,
@@ -106,6 +106,7 @@ for router in [
     lab_checkpoints.router,
     maturity_model.router,
     privacy_facts.router,
+    personal_cores.router,
 ]:
     app.include_router(router, prefix="/api/v1")
 

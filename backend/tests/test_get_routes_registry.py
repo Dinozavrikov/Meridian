@@ -43,6 +43,8 @@ REGISTRY = {
     "labs.list_join_requests": "LAB: owner/admin",
     "feed.public_feed_groups": "PUBLIC: только visibility == public у самой записи (не копия в events), удалённые скрыты",
     "feed.lab_feed_groups": "LAB: публичная лаборатория или участник; не-участнику только visibility == public",
+    "feed.public_feed_assignments": "SELF: только назначения зрителя, гостю 401; название и текст только через entity_visibility_filter",
+    "feed.lab_feed_assignments": "LAB: _lab_feed_access (участник или публичная лаборатория); только назначения зрителя; название и текст только через entity_visibility_filter",
     "lab_checkpoints.checkpoints_storage": "LAB: role is None -> 404",
     "lab_checkpoints.verify_checkpoint": "LAB: role is None -> 404",
     "lab_checkpoints.download_checkpoint_file": "LAB: role is None -> 404",
