@@ -8,6 +8,12 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Fixed
+
+- The link menu of a prediction now offers a hypothesis, both for linking an existing one and for creating a new one. A link made this way is shown with both records but does not change the hypothesis signal.
+- The menus for adding and linking records now close after you choose an item, and the search field of the link dialog receives focus.
+- The feed and your assemblies now see the link between a prediction and the hypothesis it was created for or assigned to. Such records could be shown as having no links although the prediction page showed one. Because these links now take part in grouping, some feed cards may be arranged differently. The card shows whether the prediction confirms or refutes the hypothesis.
+
 ## [0.24.0] - 2026-11-30
 
 ### Added

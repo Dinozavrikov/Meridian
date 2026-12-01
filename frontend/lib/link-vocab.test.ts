@@ -50,6 +50,9 @@ describe("allowedLinkTypes", () => {
   it("разные типы без убеждения: доказательные и нейтральная", () => {
     expect(sorted("observation", "hypothesis")).toEqual([...EVIDENCE_LINK_TYPES, ...NEUTRAL_LINK_TYPES].sort())
   })
+  it("прогноз и гипотеза: доказательные и нейтральная", () => {
+    expect(sorted("prediction", "hypothesis")).toEqual([...EVIDENCE_LINK_TYPES, ...NEUTRAL_LINK_TYPES].sort())
+  })
   it("влияние: ровно четыре значения", () => {
     expect(INFLUENCE_LINK_TYPES).toEqual(["strengthens", "challenges", "transforms", "contradicts"])
   })

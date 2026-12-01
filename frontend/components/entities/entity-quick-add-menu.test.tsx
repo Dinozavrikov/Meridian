@@ -58,39 +58,46 @@ describe("EntityQuickAddMenu", () => {
     expect(screen.getAllByRole("menuitem").map(el => el.textContent)).toContain(S[`entityType.${type}`])
   })
 
-  it("выбор типа в режиме «создать» открывает создание именно этого типа", () => {
+  it("выбор типа в режиме «создать» открывает создание именно этого типа", async () => {
     openMenu()
     fireEvent.click(item("hypothesis"))
-    expect(screen.getByText("CREATE:hypothesis")).toBeTruthy()
+    expect(await screen.findByText("CREATE:hypothesis")).toBeTruthy()
     expect(screen.queryByText(/^LINK:/)).toBeNull()
   })
 
-  it("создание записи того же типа: открывается создание своего типа", () => {
-    openMenu()
-    fireEvent.click(item("observation"))
-    expect(screen.getByText("CREATE:observation")).toBeTruthy()
+  it("прогноз, «создать и связать»: гипотеза есть в меню и открывается ее создание, а не форма прогноза", async () => {
+    openMenu("prediction")
+    fireEvent.click(item("hypothesis"))
+    expect(await screen.findByText("CREATE:hypothesis")).toBeTruthy()
+    expect(screen.queryByText(/^CREATE:(forecast|prediction)/)).toBeNull()
   })
 
-  it("после переключения на «привязать существующее» выбор типа открывает привязку, а не создание", () => {
+  it("создание записи того же типа: открывается создание своего типа", async () => {
+    openMenu()
+    fireEvent.click(item("observation"))
+    expect(await screen.findByText("CREATE:observation")).toBeTruthy()
+  })
+
+  it("после переключения на «привязать существующее» выбор типа открывает привязку, а не создание", async () => {
     openMenu()
     fireEvent.click(modeButton("quickAdd.linkExisting"))
     expect(modeButton("quickAdd.linkExisting").getAttribute("aria-pressed")).toBe("true")
     fireEvent.click(item("task"))
-    expect(screen.getByText("LINK:task|связано")).toBeTruthy()
+    expect(await screen.findByText("LINK:task|связано")).toBeTruthy()
     expect(screen.queryByText(/^CREATE:/)).toBeNull()
   })
 
-  it("привязка записи другого типа: все три типа связи", () => {
+  it("привязка записи другого типа: все три типа связи", async () => {
     openMenu()
     fireEvent.click(modeButton("quickAdd.linkExisting"))
     fireEvent.click(item("hypothesis"))
-    expect(screen.getByText("LINK:hypothesis|подтверждает,опровергает,связано")).toBeTruthy()
+    expect(await screen.findByText("LINK:hypothesis|подтверждает,опровергает,связано")).toBeTruthy()
   })
 
-  it("привязка записи того же типа: только нейтральная связь", () => {
+  it("привязка записи того же типа: только нейтральная связь", async () => {
     openMenu()
     fireEvent.click(modeButton("quickAdd.linkExisting"))
     fireEvent.click(item("observation"))
-    expect(screen.getByText("LINK:observation|связано")).toBeTruthy()
+    expect(await screen.findByText("LINK:observation|связано")).toBeTruthy()
   })
 })

@@ -38,7 +38,7 @@ const TARGET_META: Record<TargetType, { labelKey: string; icon: any }> = {
 const APPLICABLE_TARGETS: Record<string, TargetType[]> = {
   hypothesis:  ["observation", "hypothesis", "prediction", "worldview", "task", "question"],
   observation: ["observation", "hypothesis", "prediction", "worldview", "task", "question"],
-  prediction:  ["observation", "prediction", "worldview", "task", "question"],
+  prediction:  ["observation", "hypothesis", "prediction", "worldview", "task", "question"],
   worldview:   ["observation", "hypothesis", "prediction", "worldview", "task", "question"],
   task:        ["observation", "hypothesis", "prediction", "worldview", "task", "question"],
   question:    ["observation", "hypothesis", "prediction", "worldview", "task", "question"],

@@ -63,3 +63,13 @@ describe("LinkExistingModal: «Вернуть» после привязки", ()
     expect(h.toast.mock.calls[0][0].undo).toBeUndefined()
   })
 })
+
+describe("LinkExistingModal: фокус поля поиска", () => {
+  it("фокус попадает в поле поиска при открытии модалки", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={qc}>
+      <LinkExistingModal entityType="hypothesis" entityId={1} onlyType="observation" linkTypes={TYPES} defaultLinkType="связано" onClose={vi.fn()} />
+    </QueryClientProvider>)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText(S["relations.searchPlaceholder"])))
+  })
+})

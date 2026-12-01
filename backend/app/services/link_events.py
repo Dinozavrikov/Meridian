@@ -242,7 +242,7 @@ from app.core.prediction_status import CLOSED_PREDICTION_STATUSES  # noqa: E402
 from app.models.entities import Hypothesis, Prediction  # noqa: E402
 from app.services.evidence_diversity import invalidate_evidence_diversity  # noqa: E402
 
-_STANCE = {True: "подтверждает", False: "опровергает"}
+FIELD_STANCE = {True: "подтверждает", False: "опровергает"}
 
 
 async def _evaluate_field(db, ev):
@@ -255,7 +255,7 @@ async def _evaluate_field(db, ev):
         return "link_exists" if pred.hypothesis_id is not None else None
     if pred.hypothesis_id != ev.related_id:
         return "link_missing"
-    if ev.type == "field_link_changed" and _STANCE[pred.confirms_hypothesis_if_true] != (ev.meta or {}).get("new"):
+    if ev.type == "field_link_changed" and FIELD_STANCE[pred.confirms_hypothesis_if_true] != (ev.meta or {}).get("new"):
         return "link_changed"
     return None
 
@@ -275,7 +275,7 @@ async def _undo_field(db, user_id, ev, share=None):
         pred.confirms_hypothesis_if_true = meta.get("link_type") != "опровергает"
         back, back_meta = "field_linked", {"link_type": meta.get("link_type")}
     elif ev.type == "field_linked":
-        back, back_meta = "field_unlinked", {"link_type": _STANCE[pred.confirms_hypothesis_if_true]}
+        back, back_meta = "field_unlinked", {"link_type": FIELD_STANCE[pred.confirms_hypothesis_if_true]}
         pred.hypothesis_id = None
     else:
         pred.confirms_hypothesis_if_true = meta.get("old") != "опровергает"

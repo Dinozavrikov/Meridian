@@ -7,6 +7,7 @@ from app.core.prediction_status import CLOSED_PREDICTION_STATUSES
 from app.db.session import get_db
 from app.models.entities import Observation, Hypothesis, Question, Prediction, Worldview, Link, Event, EntityHypothesis, EntityTag, Tag
 from app.services.html_truncate import truncate_html
+from app.services.link_events import FIELD_STANCE
 from app.services.feed_groups import Edge, Node, build_groups, star_around, build_personal_cores
 from app.models.social import EntityComment
 from app.models.user import User
@@ -383,9 +384,28 @@ def _pair_in(ids_by_type: dict[str, set[int]], type_col, id_col):
     return or_(*[and_(type_col == t, id_col.in_(ids)) for t, ids in ids_by_type.items()])
 
 
+async def _field_edges(db: AsyncSession, *where) -> list[Edge]:
+    """Связи прогноз -> гипотеза из поля predictions.hypothesis_id (строки в links у них нет). Вид связи берется
+    из confirms_hypothesis_if_true. Прогноз или гипотеза в корзине связи не дают."""
+    rows = (await db.execute(
+        select(Prediction.id, Prediction.hypothesis_id, Prediction.confirms_hypothesis_if_true).where(
+            *where, Prediction.hypothesis_id.is_not(None), Prediction.deleted_at.is_(None),
+            parent_alive_subquery("hypothesis", Prediction.hypothesis_id))
+    )).all()
+    return [Edge(("prediction", pid), ("hypothesis", hid), FIELD_STANCE[confirms]) for pid, hid, confirms in rows]
+
+
+def _prefer_field(edges: list[Edge], field: list[Edge]) -> list[Edge]:
+    """Пара, связанная полем, показывается одним видом, по полю: именно поле входит в сигнал гипотезы.
+    Остальные связи той же пары (в любом направлении) не заменяют и не дополняют этот вид."""
+    pairs = {frozenset((e.a, e.b)) for e in field}
+    return [e for e in edges if frozenset((e.a, e.b)) not in pairs] + field
+
+
 async def _edges_for(db: AsyncSession, ids_by_type: dict[str, set[int]]) -> list[Edge]:
     """Связи ТОЛЬКО между перечисленными записями: через запись вне списка (приватную, чужую) ничего не склеивается.
-    Link плюс «конкурирующая гипотеза» (EntityHypothesis: задача/вопрос <-> гипотеза, в links её нет)."""
+    Три источника: Link, «конкурирующая гипотеза» (EntityHypothesis: задача/вопрос <-> гипотеза) и поле
+    predictions.hypothesis_id. Последних двух в links нет."""
     if not ids_by_type:
         return []
     edges = [Edge((ft, fi), (tt, ti), lt or "связано") for ft, fi, tt, ti, lt in (await db.execute(
@@ -401,11 +421,15 @@ async def _edges_for(db: AsyncSession, ids_by_type: dict[str, set[int]]) -> list
             .where(_pair_in(ids_by_type, EntityHypothesis.parent_type, EntityHypothesis.parent_id),
                    EntityHypothesis.hypothesis_id.in_(hyp_ids))
         )).all()]
+    pred_ids = ids_by_type.get("prediction")
+    if hyp_ids and pred_ids:
+        edges = _prefer_field(edges, await _field_edges(
+            db, Prediction.id.in_(pred_ids), Prediction.hypothesis_id.in_(hyp_ids)))
     return edges
 
 
 async def _edges_around(db: AsyncSession, etype: str, eid: int) -> list[Edge]:
-    """ВСЕ прямые связи одной записи (Link и EntityHypothesis), без проверки видимости соседей —
+    """ВСЕ прямые связи одной записи (те же три источника, что в _edges_for), без проверки видимости соседей —
     её делает вызывающий: здесь только список кандидатов."""
     out = [Edge((ft, fi), (tt, ti), lt or "связано") for ft, fi, tt, ti, lt in (await db.execute(
         select(Link.from_type, Link.from_id, Link.to_type, Link.to_id, Link.link_type)
@@ -419,6 +443,10 @@ async def _edges_around(db: AsyncSession, etype: str, eid: int) -> list[Edge]:
         select(EntityHypothesis.parent_type, EntityHypothesis.parent_id,
                EntityHypothesis.hypothesis_id, EntityHypothesis.stance).where(or_(*mine))
     )).all()]
+    if etype == "prediction":
+        out = _prefer_field(out, await _field_edges(db, Prediction.id == eid))
+    elif etype == "hypothesis":
+        out = _prefer_field(out, await _field_edges(db, Prediction.hypothesis_id == eid))
     return out
 
 
