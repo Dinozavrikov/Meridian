@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-01
+
 ### Fixed
 
 - The link menu of a prediction now offers a hypothesis, both for linking an existing one and for creating a new one. A link made this way is shown with both records but does not change the hypothesis signal.
