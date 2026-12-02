@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-02
+
 ### Added
 - Repost windows now show in advance who will be able to see the reposted record, based on the chosen laboratory.
 
