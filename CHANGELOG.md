@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.24.3] - 2026-12-02
+
 ### Fixed
 
 - Deleting an account now cleans up after itself: attachment and image files are erased from disk once the deletion is committed, the user's comments are removed, and records of other people that were kept inside the owner's laboratory become personal instead of staying in an invalid state.
