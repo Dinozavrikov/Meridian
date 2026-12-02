@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, Cookie, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text, update
+from sqlalchemy import select, text, update, exists
 from app.db.session import get_db
 from app.models.user import User, PasswordResetToken
 from app.models.session import Session as SessionModel
@@ -541,8 +541,131 @@ async def delete_account(body: AccountDelete, user: User = Depends(get_current_u
         raise HTTPException(400, "У аккаунта без пароля пока нет способа подтвердить удаление — обратитесь в поддержку")
     if not verify_password(body.password, user.password_hash):
         raise HTTPException(400, "Неверный пароль")
+    user_id = user.id
+
+    # Локальные импорты — по примеру delete_lab (app/api/v1/labs.py), чтобы не
+    # тащить циклы импортов на уровень модуля auth.py.
+    import os
+    from sqlalchemy import delete as sa_delete
+    from sqlalchemy import update as sa_update
+    from app.models.social import Lab, LabMember, LabJoinRequest, EntityComment, PostComment
+    from app.models.entities import (
+        Observation, Hypothesis, Prediction, Worldview, Question, ResearchTask,
+        EntityStage,
+        EntityAttachment, EntityAttachmentVersion, EntityImage, RecordShare,
+    )
+    from app.models.i18n import ContentTranslation
+    from app.services.attachment_storage import resolve_attachment_path
+    from app.services.image_processing import resolve_image_path
+
+    # 409 — владелец лабы с другими участниками: отказ без каких-либо записей
+    # (ни строк, ни файлов). Транзакция не затрагивается.
+    has_other_members = (await db.execute(
+        select(Lab.id).where(
+            Lab.owner_id == user_id,
+            exists().where(LabMember.lab_id == Lab.id, LabMember.user_id != user_id),
+        )
+    )).scalars().first()
+    if has_other_members:
+        raise HTTPException(409, "Нельзя удалить аккаунт: вы владелец лаборатории с другими участниками. Передайте владение ею другому участнику или удалите лабораторию вручную, а затем повторите удаление аккаунта.")
+
+    # (а) Собственные лаборатории — повторить очистку delete_lab ДО удаления
+    # пользователя, иначе каскад Lab.owner_id (ondelete=CASCADE) удалит лабы
+    # без фиксации visibility и оставит нелегальную комбинацию
+    # visibility="lab" + lab_id=NULL (ACCESS_POLICY.md п.22).
+    for lab in (await db.execute(select(Lab).where(Lab.owner_id == user_id))).scalars().all():
+        lab_id = lab.id
+        for model in (Observation, Hypothesis, Prediction, Worldview, Question, ResearchTask):
+            await db.execute(
+                sa_update(model).where(model.lab_id == lab_id, model.visibility == "lab").values(visibility="private")
+            )
+        req_ids = (await db.execute(
+            select(LabJoinRequest.id).where(LabJoinRequest.lab_id == lab_id)
+        )).scalars().all()
+        await db.execute(
+            sa_delete(EntityStage).where(EntityStage.entity_type == "lab", EntityStage.entity_id == lab_id)
+        )
+        await db.execute(
+            sa_delete(ContentTranslation).where(ContentTranslation.entity_type == "lab", ContentTranslation.entity_id == lab_id)
+        )
+        if req_ids:
+            await db.execute(
+                sa_delete(ContentTranslation).where(
+                    ContentTranslation.entity_type == "lab_join_request",
+                    ContentTranslation.entity_id.in_(req_ids),
+                )
+            )
+        await db.delete(lab)
+
+    # (б) Участие — массовое удаление членств и разрешений, выданных этим
+    # пользователем (лабы из пункта а уже ушли каскадом, это no-op).
+    await db.execute(sa_delete(LabMember).where(LabMember.user_id == user_id))
+    await db.execute(sa_delete(RecordShare).where(RecordShare.granted_by == user_id))
+
+    # (в) Файлы — собрать пути на диск ДО удаления строк (после DELETE строки
+    # уже не достать), удалить строки внутри транзакции, физически стереть
+    # файлы только после commit. Никогда не os.remove ДО коммита: при откате
+    # транзакции строки вернулись бы, а файл уже был бы стерт (тот же прин-
+    # цип, что в app/services/event_log.py).
+    pending_files: list[str] = []
+
+    attachment_rows = (await db.execute(
+        select(EntityAttachment.id, EntityAttachment.storage_path).where(EntityAttachment.user_id == user_id)
+    )).all()
+    attachment_ids = [row[0] for row in attachment_rows]
+    for _aid, storage_path in attachment_rows:
+        if not storage_path:
+            continue
+        try:
+            pending_files.append(resolve_attachment_path(storage_path))
+        except ValueError:
+            pass
+    if attachment_ids:
+        for (storage_path,) in (await db.execute(
+            select(EntityAttachmentVersion.storage_path).where(
+                EntityAttachmentVersion.attachment_id.in_(attachment_ids)
+            )
+        )).all():
+            if not storage_path:
+                continue
+            try:
+                pending_files.append(resolve_attachment_path(storage_path))
+            except ValueError:
+                pass
+
+    for filename, thumb_filename in (await db.execute(
+        select(EntityImage.filename, EntityImage.thumb_filename).where(EntityImage.user_id == user_id)
+    )).all():
+        for fn in (filename, thumb_filename):
+            if not fn:
+                continue
+            try:
+                pending_files.append(resolve_image_path(fn))
+            except ValueError:
+                pass
+
+    await db.execute(sa_delete(EntityAttachment).where(EntityAttachment.user_id == user_id))
+    await db.execute(sa_delete(EntityImage).where(EntityImage.user_id == user_id))
+
+    # (г) Комментарии — массовое удаление внутри той же транзакции
+    # (защитно: каскад удалит их и при db.delete(user), но явно чистим).
+    await db.execute(sa_delete(EntityComment).where(EntityComment.author_id == user_id))
+    await db.execute(sa_delete(PostComment).where(PostComment.author_id == user_id))
+
+    # (д) Удаляем строку пользователя и коммитим — каскад FK подчистит все
+    # остальное (собственные сущности, уведомления, токены, сессии и т.п.).
     await db.delete(user)
     await db.commit()
+
+
+    # После коммита — best-effort физическое удаление файлов. Пропавшие
+    # файлы и ошибки доступа игнорируются — не блокируем удаление аккаунта.
+    for path in pending_files:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
     return {"ok": True}
 
 

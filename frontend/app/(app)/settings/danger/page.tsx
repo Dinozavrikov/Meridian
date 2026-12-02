@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { useStore } from "@/lib/store"
 import { authApi } from "@/lib/api"
 import { useT } from "@/lib/i18n/useT"
+import { useDynamicT } from "@/lib/i18n/useDynamicT"
 import { SettingsSection } from "@/components/settings/settings-section"
 import { Card } from "@/components/ui/card"
 import { Modal } from "@/components/ui/modal"
@@ -11,10 +12,10 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { AlertTriangle } from "lucide-react"
 import { v2 } from "@/lib/theme"
-import { apiErrorMessage } from "@/lib/api-error"
 
 export default function DangerZonePage() {
   const t = useT()
+  const { dt } = useDynamicT({ noYo: true })
   const [open, setOpen] = useState(false)
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
@@ -30,7 +31,8 @@ export default function DangerZonePage() {
       setUser(null)
       router.push("/login")
     } catch (e: any) {
-      setError(apiErrorMessage(e, t("settings.danger.deleteError")))
+      const detail = e?.response?.data?.detail
+      setError(typeof detail === "string" && detail.trim() ? dt(detail) : t("settings.danger.deleteError"))
     } finally {
       setLoading(false)
     }
