@@ -8,6 +8,10 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Security
+
+- Updated the transitive development dependency cross-spawn to a patched version. The issue concerned spawning batch files on Windows and did not affect the Linux server.
+
 ## [0.24.3] - 2026-12-02
 
 ### Fixed
