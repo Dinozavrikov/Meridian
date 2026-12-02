@@ -466,7 +466,9 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false, isE
 
       {repostOpen && (
         <RepostModal sourceType={discussionType} sourceId={discussionId}
-          sourceTitle={core.title || corePreview.slice(0, 60)} onClose={() => setRepostOpen(false)} />
+          sourceTitle={core.title || corePreview.slice(0, 60)}
+          sourceVisibility={core.visibility} sourceOwnedByViewer={own}
+          onClose={() => setRepostOpen(false)} />
       )}
 
     </article>

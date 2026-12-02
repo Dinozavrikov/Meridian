@@ -4,9 +4,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check } from "lucide-react"
 import { Modal } from "@/components/ui/modal"
 import { commentRepostApi, resolveMediaUrl } from "@/lib/api"
-import { theme } from "@/lib/theme"
+import { theme, v2 } from "@/lib/theme"
+import { useMyLabs } from "@/lib/use-my-labs"
+import { useDynamicT } from "@/lib/i18n/useDynamicT"
 import { TargetTypePicker } from "@/components/feed/target-type-picker"
 import { DestinationPicker } from "@/components/feed/destination-picker"
+import { LabLockedNote } from "@/components/entities/forms/form-parts"
 import { isImageUrl, getYouTubeId, getVimeoId } from "@/lib/embed-utils"
 import { useT } from "@/lib/i18n/useT"
 
@@ -18,6 +21,7 @@ export function CommentRepostModal({ commentId, content, authorName, onClose }: 
   commentId: number; content: string; authorName: string; onClose: () => void
 }) {
   const t = useT()
+  const { dt } = useDynamicT()
   const qc = useQueryClient()
   const attachments = extractAttachments(content)
   const [targetType, setTargetType] = useState("observation")
@@ -41,8 +45,29 @@ export function CommentRepostModal({ commentId, content, authorName, onClose }: 
     },
   })
 
+  // Хуки вызываются безусловно — порядок не зависит от выбранного назначения.
+  const { data: labs = [], isSuccess: labsSuccess } = useMyLabs()
+
+  const isLabMember = target !== "lab" || labId == null || labs.some((l: { id: number }) => l.id === labId)
+  const wouldReject = labsSuccess && target === "lab" && labId != null && !isLabMember
+
   const canSubmit = (target === "personal" || (target === "lab" && !!labId))
     && (targetType !== "prediction" || !!checkDate)
+    && !wouldReject
+
+  const serverErrorRaw = repost.error
+    ? (repost.error as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+    : null
+  const serverError = !repost.error
+    ? null
+    : typeof serverErrorRaw === "string"
+        ? dt(serverErrorRaw)
+        : t("repostModal.serverErrorGeneric")
+
+  const errorStyle = {
+    fontSize: 11, color: v2.red, marginTop: 6, padding: "6px 10px", borderRadius: 6,
+    background: `${v2.red}14`, border: `1px solid ${v2.red}40`,
+  }
 
   return (
     <Modal open onClose={onClose} title={t("commentRepostModal.title")} size="md">
@@ -103,6 +128,20 @@ export function CommentRepostModal({ commentId, content, authorName, onClose }: 
           <div style={{ fontSize: 11, color: theme.tx3, fontWeight: 500, marginBottom: 8 }}>{t("commentRepostModal.destination")}</div>
           <DestinationPicker target={target} labId={labId} onTargetChange={setTarget} onLabChange={setLabId} />
         </div>
+
+        {target === "lab" && labId != null && (
+          wouldReject
+            ? <div data-testid="repost-reject-reason" style={errorStyle}>
+                {t("repostModal.reasonNotMember")}
+              </div>
+            : <LabLockedNote labId={labId} />
+        )}
+
+        {serverError && (
+          <div data-testid="repost-server-error" style={errorStyle}>
+            {serverError}
+          </div>
+        )}
 
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button onClick={onClose} style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${theme.ln2}`, background: "transparent", color: theme.tx3, fontSize: 12 }}>{t("actions.cancel")}</button>

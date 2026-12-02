@@ -17,8 +17,8 @@ from typing import Literal
 from app.core.lab_access import entity_visibility_filter
 from app.core.deps import get_current_user, get_current_user_optional
 from app.services.repost import ENTITY_MODELS, extract_content, build_entity, compose_repost_body, split_comment_content
-from app.core.lab_access import get_live, links_alive, parent_alive_subquery, get_entity_for_view
-from app.core.personal_notes import personal_comment_ids
+from app.core.lab_access import get_live, links_alive, parent_alive_subquery, get_entity_for_view, get_entity_for_read, resolve_lab_attachment
+from app.core.personal_notes import personal_comment_ids, comment_hidden_from
 from app.services.events import emit_event
 from pydantic import BaseModel
 from typing import Optional
@@ -806,26 +806,21 @@ async def repost_entity(body: RepostIn, user: User = Depends(get_current_user), 
     if body.target_type == "prediction" and not body.expected_check_date:
         raise HTTPException(400, "Для прогноза нужна дата проверки")
 
-    source = await get_live(db, ENTITY_MODELS[body.source_type], body.source_id)
-    if not source:
-        raise HTTPException(404, "Исходная запись не найдена")
-    if source.visibility == "private" and source.user_id != user.id:
-        raise HTTPException(403, "Нет доступа к записи")
-    if source.visibility == "lab":
-        member = await db.scalar(select(LabMember).where(
-            LabMember.lab_id == source.lab_id, LabMember.user_id == user.id))
-        if not member:
-            raise HTTPException(403, "Нет доступа к записи")
+    source = await get_entity_for_view(db, ENTITY_MODELS[body.source_type], body.source_id, user.id)
 
-    if body.target == "lab":
-        member = await db.scalar(select(LabMember).where(
-            LabMember.lab_id == body.lab_id, LabMember.user_id == user.id))
-        if not member:
-            raise HTTPException(403, "Вы не участник этой лаборатории")
+    # При target="personal" lab_id игнорируется полностью — видимость private,
+    # lab_id пуст, как при обычном создании в личное.
+    target_visibility = await resolve_lab_attachment(
+        db, body.lab_id if body.target == "lab" else None, "private", user.id
+    )
+
+    # req 3: чужое непубличное содержимое нельзя репостом вынести в публичную лабораторию;
+    # свое и публичное — можно.
+    if target_visibility == "public" and source.visibility != "public" and source.user_id != user.id:
+        raise HTTPException(403, "Нельзя репостить чужое непубличное содержимое в публичную лабораторию")
 
     content = extract_content(body.source_type, source)
     body_text = compose_repost_body(body.comment, content["title"], content["text"])
-    target_visibility = "lab" if body.target == "lab" else "private"
 
     new_entity = await build_entity(
         db, body.target_type, title=content["title"], text=body_text,
@@ -879,19 +874,25 @@ async def repost_comment_entity(body: RepostCommentIn, user: User = Depends(get_
     if not source_comment:
         raise HTTPException(404, "Комментарий не найден")
 
-    # комментарий существует только в контексте публичной страницы обсуждения —
-    # но на всякий случай проверяем видимость сущности, к которой он привязан
+    # комментарий существует только в контексте обсуждения своей сущности —
+    # вызывающий вправе репостнуть его только там, где родительская запись публична
+    # (как в d2cad32: только public). Недоступное/непубличное — неотличимо от
+    # несуществующего комментария (404, не 403).
     parent_model = ENTITY_MODELS.get(source_comment.entity_type)
     if parent_model:
-        parent = await get_live(db, parent_model, source_comment.entity_id)
-        if not parent or parent.visibility != "public":
-            raise HTTPException(403, "Нет доступа к исходной записи")
+        parent = await get_entity_for_read(
+            db, parent_model, source_comment.entity_id, user.id, hide_as_404=True
+        )
+        # get_entity_for_read(..., hide_as_404=True) уже выбросил 404, если
+        # родителя нет или он недоступен, поэтому parent здесь не None.
+        if parent.visibility != "public":
+            raise HTTPException(404, "Комментарий не найден")
+        if await comment_hidden_from(db, source_comment, parent.user_id, user.id):
+            raise HTTPException(404, "Комментарий не найден")
 
-    if body.target == "lab":
-        member = await db.scalar(select(LabMember).where(
-            LabMember.lab_id == body.lab_id, LabMember.user_id == user.id))
-        if not member:
-            raise HTTPException(403, "Вы не участник этой лаборатории")
+    target_visibility = await resolve_lab_attachment(
+        db, body.lab_id if body.target == "lab" else None, "private", user.id
+    )
 
     text_part, attachments = split_comment_content(source_comment.content)
     final_text = text_part
@@ -899,7 +900,6 @@ async def repost_comment_entity(body: RepostCommentIn, user: User = Depends(get_
         final_text = (final_text + "\n" if final_text else "") + "\n".join(attachments)
 
     body_text = compose_repost_body(body.comment, "", final_text)
-    target_visibility = "lab" if body.target == "lab" else "private"
 
     new_entity = await build_entity(
         db, body.target_type, title="", text=body_text,

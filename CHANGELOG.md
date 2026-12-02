@@ -8,6 +8,16 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Added
+- Repost windows now show in advance who will be able to see the reposted record, based on the chosen laboratory.
+
+### Changed
+- Repost of a record or comment now follows laboratory access rules: the source must be readable by the person reposting, and the copy's visibility is computed by the same rule as normal record creation — private when saved to personal notes, or the laboratory's visibility (public for an open laboratory, lab-members-only for a closed one) when saved to a laboratory, with mandatory membership.
+- Foreign personal notes and their reply threads can no longer be copied via comment repost — they are treated as if they did not exist.
+- Foreign non-public content cannot be reposted into a public laboratory.
+- Repost to a public laboratory is now saved with that laboratory's visibility instead of only being available to members.
+- The repost window does not offer a destination the server would reject: it shows a rejection reason up front, disables submission, displays the server's error on failure, and preserves the entered text.
+
 ## [0.24.1] - 2026-12-01
 
 ### Fixed

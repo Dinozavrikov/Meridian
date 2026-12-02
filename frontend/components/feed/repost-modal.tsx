@@ -1,19 +1,25 @@
 "use client"
 import { useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check } from "lucide-react"
 import { Modal } from "@/components/ui/modal"
 import { feedApi } from "@/lib/api"
-import { theme } from "@/lib/theme"
+import { theme, v2 } from "@/lib/theme"
+import { useMyLabs } from "@/lib/use-my-labs"
+import { useLabEntityVisibility } from "@/lib/use-lab-entity-visibility"
+import { useDynamicT } from "@/lib/i18n/useDynamicT"
 import { useTypeRu } from "@/lib/i18n/useTypeRu"
 import { useT } from "@/lib/i18n/useT"
 import { TargetTypePicker } from "./target-type-picker"
 import { DestinationPicker } from "./destination-picker"
+import { LabLockedNote } from "@/components/entities/forms/form-parts"
 
-export function RepostModal({ sourceType, sourceId, sourceTitle, onClose }: {
+export function RepostModal({ sourceType, sourceId, sourceTitle, onClose, sourceVisibility, sourceOwnedByViewer }: {
   sourceType: string; sourceId: number; sourceTitle: string; onClose: () => void
+  sourceVisibility: string | undefined; sourceOwnedByViewer: boolean
 }) {
   const t = useT()
+  const { dt } = useDynamicT()
   const typeRu = useTypeRu()
   const qc = useQueryClient()
   const [targetType, setTargetType] = useState(sourceType)
@@ -38,8 +44,34 @@ export function RepostModal({ sourceType, sourceId, sourceTitle, onClose }: {
     },
   })
 
+  // Хуки вызываются безусловно — порядок не зависит от выбранного назначения.
+  const { data: labs = [], isSuccess: labsSuccess } = useMyLabs()
+  const targetVisibility = useLabEntityVisibility(labId)
+
+  const isLabMember = target !== "lab" || labId == null || labs.some((l: { id: number }) => l.id === labId)
+  const wouldReject = (
+    (labsSuccess && target === "lab" && labId != null && !isLabMember)
+    || (target === "lab" && targetVisibility === "public" && sourceVisibility !== undefined
+        && sourceVisibility !== "public" && !sourceOwnedByViewer)
+  )
+
   const canSubmit = (target === "personal" || (target === "lab" && !!labId))
     && (targetType !== "prediction" || !!checkDate)
+    && !wouldReject
+
+  const serverErrorRaw = repost.error
+    ? (repost.error as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+    : null
+  const serverError = !repost.error
+    ? null
+    : typeof serverErrorRaw === "string"
+        ? dt(serverErrorRaw)
+        : t("repostModal.serverErrorGeneric")
+
+  const errorStyle = {
+    fontSize: 11, color: v2.red, marginTop: 6, padding: "6px 10px", borderRadius: 6,
+    background: `${v2.red}14`, border: `1px solid ${v2.red}40`,
+  }
 
   return (
     <Modal open onClose={onClose} title={t("feedCard.repost")} size="md">
@@ -104,6 +136,20 @@ export function RepostModal({ sourceType, sourceId, sourceTitle, onClose }: {
           </div>
           <DestinationPicker target={target} labId={labId} onTargetChange={setTarget} onLabChange={setLabId} />
         </div>
+
+        {target === "lab" && labId != null && (
+          wouldReject
+            ? <div data-testid="repost-reject-reason" style={errorStyle}>
+                {!isLabMember ? t("repostModal.reasonNotMember") : t("repostModal.reasonCannotPublicLab")}
+              </div>
+            : <LabLockedNote labId={labId} />
+        )}
+
+        {serverError && (
+          <div data-testid="repost-server-error" style={errorStyle}>
+            {serverError}
+          </div>
+        )}
 
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", paddingTop: 4 }}>
           <button onClick={onClose} style={{
