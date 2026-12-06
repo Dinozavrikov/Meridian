@@ -1,12 +1,15 @@
 from app.schemas._strict import StrictIn, Short16, Short32, Short128, Short255, LongText
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 import os, uuid
+from app.services import comment_images
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.core.personal_notes import personal_comment_ids, comment_hidden_from
+from app.core.personal_notes import comment_hidden_from, hidden_comment_ids
+from app.services.fork_comments import archived_ids_stmt, archived_owner, remove_copy
 from app.db.session import get_db
 from app.models.social import EntityComment, UserCommentSeen, LabMember
 from app.models.user import User, NotificationPrefs
+from app.models.fork import ForkItem
 from app.models.entities import Observation, Hypothesis, Prediction, Worldview, Question, ResearchTask
 
 
@@ -84,6 +87,8 @@ class CommentOut(BaseModel):
     stance: Optional[str] = None
     created_at: datetime
     is_new: bool = False   # чужой комментарий позже вашей отметки просмотра (UserCommentSeen); только в GET списка
+    is_archived: bool = False   # архивная копия чужого комментария в ветке; только в GET списка
+    is_removed: bool = False    # заглушка на месте убранной копии: ни текста, ни автора; только в GET списка
     replies: list["CommentOut"] = []
     model_config = {"from_attributes": True}
 
@@ -102,7 +107,7 @@ class UnreadItem(BaseModel):
 
 # — Загрузка изображений для комментариев дискуссии —
 # Та же схема валидации, что у аватара (users.py), отдельная директория хранения.
-COMMENT_IMG_DIR = "uploads/comments"
+COMMENT_IMG_DIR = comment_images.DIR
 ALLOWED_IMG_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_IMG_SIZE = 8 * 1024 * 1024  # 8MB
 
@@ -140,6 +145,7 @@ async def unread_summary(user: User = Depends(get_current_user), db: AsyncSessio
     all_comments = (await db.execute(
         select(EntityComment)
         .where(EntityComment.author_id != user.id,
+                EntityComment.id.not_in(archived_ids_stmt()),
                 parent_alive_subquery(EntityComment.entity_type, EntityComment.entity_id))
         .order_by(EntityComment.created_at.desc())
     )).scalars().all()
@@ -151,7 +157,8 @@ async def unread_summary(user: User = Depends(get_current_user), db: AsyncSessio
     # id комментариев текущего пользователя
     my_comment_ids = {
         c.id for c in (await db.execute(
-            select(EntityComment).where(EntityComment.author_id == user.id)
+            select(EntityComment).where(EntityComment.author_id == user.id,
+                                        EntityComment.id.not_in(archived_ids_stmt()))
         )).scalars().all()
     }
 
@@ -217,8 +224,11 @@ async def get_comments(entity_type: str, entity_id: int,
     seen_at = await db.scalar(select(UserCommentSeen.seen_at).where(
         UserCommentSeen.user_id == user.id, UserCommentSeen.entity_type == entity_type, UserCommentSeen.entity_id == entity_id))
     if user.id != getattr(entity, "user_id", None):   # личные заметки владельца видит только он
-        hidden = personal_comment_ids([(c.id, c.author_id, c.parent_id, c.stance) for c in rows], entity.user_id)
+        hidden = await hidden_comment_ids(db, [(c.id, c.author_id, c.parent_id, c.stance) for c in rows], entity.user_id)
         rows = [c for c in rows if c.id not in hidden]
+    archived = set((await db.execute(archived_ids_stmt().where(
+        ForkItem.entity_id.in_([c.id for c in rows])))).scalars().all())
+    removed = {c.id for c in rows if c.removed_at is not None}
     # Строим дерево
     by_id: dict[int, CommentOut] = {}
     roots: list[CommentOut] = []
@@ -231,14 +241,26 @@ async def get_comments(entity_type: str, entity_id: int,
             author_display=author.display_name if author else "",
             author_avatar_url=author.avatar_url if author else None,
             content=c.content, parent_id=c.parent_id, stance=c.stance, created_at=c.created_at,
-            is_new=c.author_id != user.id and (seen_at is None or c.created_at > seen_at),
+            is_new=c.id not in archived and c.author_id != user.id and (seen_at is None or c.created_at > seen_at),
+            is_archived=c.id in archived,
         )
+        if c.id in removed:
+            out = out.model_copy(update={"author_id": 0, "author_username": "", "author_display": "",
+                                         "author_avatar_url": None, "content": "", "stance": None,
+                                         "is_new": False, "is_removed": True, "replies": []})
         by_id[c.id] = out
         if c.parent_id and c.parent_id in by_id:
             by_id[c.parent_id].replies.append(out)
         else:
             roots.append(out)
-    return roots
+
+    def visible(nodes: list[CommentOut]) -> list[CommentOut]:
+        # заглушка без ответов никому ничего не сообщает: не показываем
+        for n in nodes:
+            n.replies = visible(n.replies)
+        return [n for n in nodes if n.replies or not n.is_removed]
+
+    return visible(roots)
 
 async def _notify_comment_recipients(db: AsyncSession, entity_type: str, entity_id: int,
                                       parent_id: int | None, author: User, content: str):
@@ -258,7 +280,7 @@ async def _notify_comment_recipients(db: AsyncSession, entity_type: str, entity_
 
     if parent_id:
         parent = await db.get(EntityComment, parent_id)
-        if parent and parent.author_id != author.id:
+        if parent and parent.author_id != author.id and await archived_owner(db, parent.id) is None:
             recipient_roles.setdefault(parent.author_id, "reply")
 
     if not recipient_roles:
@@ -337,6 +359,8 @@ async def create_comment(entity_type: str, entity_id: int, body: CommentIn,
             raise HTTPException(400, "Parent comment belongs to another entity")
         if await comment_hidden_from(db, parent, getattr(entity, "user_id", None), user.id):
             raise HTTPException(400, "Parent comment not found")   # личная заметка владельца: ответить под ней нельзя
+        if parent.removed_at is not None:
+            raise HTTPException(400, "Parent comment was removed")
 
     c = EntityComment(entity_type=entity_type, entity_id=entity_id,
         author_id=user.id, content=body.content, parent_id=body.parent_id, stance=body.stance,
@@ -361,6 +385,9 @@ async def update_comment(comment_id: int, body: CommentIn,
     c = await db.get(EntityComment, comment_id)
     if not c:
         raise HTTPException(404)
+    if c.removed_at is not None or await archived_owner(db, c.id) is not None:
+        await _check_entity_access(db, c.entity_type, c.entity_id, user, write=True)
+        raise HTTPException(403)   # архивная копия не правится никем
     if c.author_id != user.id:
         raise HTTPException(403)
     await _check_entity_access(db, c.entity_type, c.entity_id, user, write=True)
@@ -383,10 +410,16 @@ async def delete_comment(comment_id: int,
     c = await db.get(EntityComment, comment_id)
     if not c:
         raise HTTPException(404)
-    if c.author_id != user.id:
+    branch_owner = await archived_owner(db, c.id)
+    if user.id != (c.author_id if branch_owner is None else branch_owner):
+        if branch_owner is not None:   # не видящему ветку не подтверждаем, что копия есть
+            await _check_entity_access(db, c.entity_type, c.entity_id, user, write=True)
         raise HTTPException(403)
     await _check_entity_access(db, c.entity_type, c.entity_id, user, write=True)
-    await db.delete(c)
+    if branch_owner is not None or c.removed_at is not None:
+        await remove_copy(db, c)
+    else:
+        await db.delete(c)
     await db.commit()
     return {"ok": True}
 

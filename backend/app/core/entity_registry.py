@@ -22,7 +22,9 @@ from app.models.entities import (
     EntityAttachment, EntityTag, EntityImage, SourceDocument, EntityEmbedding,
     EntityStage, EntityReflection, EntityReflectionInsight, ScaleValue,
 )
+from app.models.fork import RecordLicense
 from app.models.i18n import ContentTranslation
+from app.models.fork import ForkItem
 from app.models.social import EntityComment, UserCommentSeen, Lab
 
 ENTITY_MODELS: dict[str, type] = {
@@ -48,6 +50,7 @@ EVENT_LOGGED_MODELS: dict[str, type] = {**ENTITY_MODELS, "attachment": EntityAtt
 # отдельной веткой в listener'е (обе стороны). См.
 # backend/docs/EVENT_LOG_AND_CLEANUP.md.
 POLYMORPHIC_CHILD_MODELS: dict[str, type] = {
+    "license":       RecordLicense,
     "personal_core": PersonalCoreAssignment,
     "comment":       EntityComment,
     "comment_seen":  UserCommentSeen,
@@ -57,6 +60,7 @@ POLYMORPHIC_CHILD_MODELS: dict[str, type] = {
     "source":        SourceDocument,
     "embedding":     EntityEmbedding,
     "stage":         EntityStage,
+    "fork_item":     ForkItem,   # происхождение копии при ветвлении (backend/docs/FORKING.md)
     # Найдены при подшаге soft-delete: полиморфные (entity_type/entity_id, без FK),
     # но не чистились при hard delete — «очистить безвозвратно» оставлял бы сирот
     # (в т.ч. raw_dialogue_text рефлексий). EntityHypothesis сюда не входит:

@@ -1,3 +1,4 @@
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import text
@@ -186,3 +187,14 @@ async def _clear_rate_limits():
         await pool.disconnect()
     except Exception:
         pass
+
+
+@pytest.fixture(autouse=True)
+def _any_fork_root_type(request, monkeypatch):
+    """Конвейер ветвления не зависит от типа корня, поэтому остальные тесты открывают все типы.
+    Само ограничение проверяет test_fork_roots.py на настоящем наборе."""
+    if request.module.__name__.rsplit(".", 1)[-1] == "test_fork_roots":
+        return
+    from app.api.v1 import forks as api
+    from app.core.entity_registry import ENTITY_MODELS
+    monkeypatch.setattr(api, "FORK_ROOT_TYPES", frozenset(ENTITY_MODELS))

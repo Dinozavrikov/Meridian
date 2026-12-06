@@ -60,6 +60,8 @@ describe("describeChild", () => {
     ["post", { title: "З", content: "Т" }, "З — Т"],
     ["source", { title: "", url: "https://x" }, "https://x"],
     ["attachment", { filename: "a.txt" }, "a.txt"],
+    ["license", { code: "cc-by-sa-4.0" }, "cc-by-sa-4.0"],
+    ["comment_image", { filename: "1_ab.png" }, "1_ab.png"],
     ["stage", { current_stage: "research" }, "стадия:research"],
     ["scale_value", { scale_id: "importance", value: 7 }, "шкала:importance: 7"],
     ["task_scale", { name: "Ш", current_val: 3 }, "Ш: 3"],
@@ -80,5 +82,12 @@ describe("словарь", () => {
     expect(typeLabel(t, "что-то")).toBe("что-то")
     expect(kindLabel(t, "post_comment")).toBe("Комментарии к постам")
     expect(kindLabel(t, "что-то")).toBe("что-то")
+  })
+})
+
+describe("происхождение копии в снимке", () => {
+  it("вид назван по-человечески, строка ссылается на источник", () => {
+    expect(kindLabel(t, "fork_item")).toBe("Происхождение копии")
+    expect(describeChild("fork_item", { source_id: 7 }, {} as DescribeEnv)).toBe("#7")
   })
 })

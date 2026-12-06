@@ -1,6 +1,6 @@
 from datetime import datetime
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import String, Text, Integer, Boolean, ForeignKey, UniqueConstraint, Index, text as sa_text
+from sqlalchemy import DateTime, String, Text, Integer, Boolean, ForeignKey, UniqueConstraint, Index, text as sa_text
 from app.db.base import Base, TimestampMixin
 from app.core.encrypted_field import EncryptedText
 
@@ -97,6 +97,8 @@ class EntityComment(Base, TimestampMixin):
     # обычных заметок/комментариев. Нужен, чтобы отличать их для агрегации
     # в "паттернах мышления", не смешивая с произвольными заметками.
     source:      Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Убранная архивная копия в ветке: текст стерт, строка остается заглушкой, чтобы ответы не пропали.
+    removed_at:  Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("idx_entity_comments_created_at", sa_text("created_at DESC")),)
 

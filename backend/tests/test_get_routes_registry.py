@@ -11,6 +11,10 @@ GUARD_TOKENS = ("get_entity_for_view", "get_entity_for_read", "entity_visibility
                 "get_entity_for_lab_manage", "can_link", "lab_scope_condition", "_lab_role", "get_live")
 
 REGISTRY = {
+    "forks.publication": "OWNER: _own — только владелец ветки",
+    "forks.preview_level": "SELF: своя или публичная живая запись (load_forkable в preview_neighbors), соседи проходят ту же проверку",
+    "forks.list_forks": "OWNER: Fork.user_id == user.id",
+    "forks.get_fork": "OWNER: Fork.user_id == user.id (_own)",
     "feed.public_recently_confirmed": "PUBLIC: только visibility == public",
     "feed.public_graph_teaser": "PUBLIC: только публичные записи и связи между ними",
     "maturity_model.get_maturity_model": "PUBLIC: статичное описание формулы зрелости, данных пользователей нет",

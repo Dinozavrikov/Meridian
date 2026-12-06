@@ -28,7 +28,7 @@ export const FORMULA_TERM_IDS = ["predictions", "observations", "lab", "skill", 
 export interface CardSpec { id: string; plural?: boolean; example?: boolean }
 export const CALIBRATION_CARDS: readonly CardSpec[] = [{ id: "what" }, { id: "how" }, { id: "scopes" }, { id: "tags", plural: true }, { id: "deletion" }]
 export const DIVERSITY_CARDS: readonly CardSpec[] = [{ id: "what", example: true }, { id: "similarity" }, { id: "confirm" }, { id: "refute" }, { id: "effect", example: true }]
-export const VISIBILITY_CARDS: readonly CardSpec[] = [{ id: "labs" }, { id: "snapshots" }]
+export const VISIBILITY_CARDS: readonly CardSpec[] = [{ id: "labs" }, { id: "snapshots" }, { id: "branches" }]
 export const SAFETY_CARDS: readonly CardSpec[] = [{ id: "history" }, { id: "trash" }, { id: "export" }, { id: "account" }]
 export const AI_CARDS: readonly CardSpec[] = [{ id: "where" }, { id: "reads" }, { id: "limits" }]
 export const CARD_GROUPS: readonly { ns: string; cards: readonly CardSpec[] }[] = [

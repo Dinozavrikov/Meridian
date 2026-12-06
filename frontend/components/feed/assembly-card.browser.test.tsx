@@ -28,7 +28,7 @@ vi.mock("@/lib/i18n/useContentT", () => ({
   useTranslatedField: () => "", useListContentTranslation: () => [],
 }))
 vi.mock("@/lib/i18n/useDynamicT", () => ({ useDynamicTranslate: () => (s: string) => s }))
-vi.mock("@/lib/confirm", () => ({ askConfirmText: vi.fn() }))
+vi.mock("@/lib/confirm", () => ({ askConfirm: vi.fn(), askConfirmText: vi.fn() }))
 vi.mock("@/lib/toast", () => ({ toast: vi.fn() }))
 vi.mock("@/components/ui/avatar", () => ({ Avatar: () => null }))
 vi.mock("@/components/entities/entity-quick-add-menu", () => ({ EntityQuickAddMenu: () => null }))

@@ -135,6 +135,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  fork-worker:
+    logging: *default-logging
+    build: ./backend
+    command: python -m app.services.fork_worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://meridian:${POSTGRES_PASSWORD}@postgres:5432/meridian
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY}
+      ENVIRONMENT: production
+      MESSAGE_ENCRYPTION_KEY: ${MESSAGE_ENCRYPTION_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/attachments:/app/attachments
   backend-test:
     logging: *default-logging
     build: ./backend

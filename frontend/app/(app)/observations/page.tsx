@@ -36,6 +36,7 @@ import Placeholder from "@tiptap/extension-placeholder"
 import { PageShell, PageContent, SPLIT_BODY_STYLE } from "@/components/layout/page-shell"
 import { EntityListItem } from "@/components/layout/entity-list-item"
 import { MiniScale } from "@/components/ui/mini-scale"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { ContradictionNudge } from "@/components/entities/contradiction-nudge"
 import { RichHtml } from "@/components/entities/rich-html"
 import { EntityQuickAddMenu } from "@/components/entities/entity-quick-add-menu"
@@ -249,6 +250,7 @@ function ObsDetail({ obs, labs, onEdit, onPublish, onTagClick, tab: rawTab, setT
             <span key={tg} style={{ ...tag(ACCENT), cursor: "pointer" }} onClick={() => onTagClick(tg)}>{tg}</span>
           ))
         ) : undefined}
+        originBlock={<OriginBlock type="observation" entityId={obs.id} isOwner={isContradictionCheckOwner} />}
         actions={
           <>
             {onEdit && (

@@ -1,6 +1,7 @@
 "use client"
 import { Lock, Users, Globe } from "lucide-react"
 import { useT } from "@/lib/i18n/useT"
+import { PublicTermsNote } from "@/components/ui/public-terms-note"
 import { ink } from "@/lib/theme"
 
 interface VisibilityPickerProps {
@@ -45,6 +46,7 @@ export function VisibilityPicker({ value, onChange, labId, onLabChange, labs, ac
           {labs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       )}
+      <PublicTermsNote visible={value === "public"} />
     </div>
   )
 }

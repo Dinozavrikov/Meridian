@@ -26,6 +26,8 @@ import { WorldviewTab } from "@/components/entities/worldview-tab"
 import { TasksTab } from "@/components/entities/tasks-tab"
 import { SourcesTab } from "@/components/hypotheses/sources-tab"
 import { FilesTab } from "@/components/entities/files-tab"
+import { ForkDialog } from "@/components/forks/ForkDialog"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { EntityHistoryTab, historyTabs } from "@/components/entities/entity-history-tab"
 import { EntityConversation } from "@/components/entities/entity-conversation"
 import { WorldviewReflection } from "@/components/entities/worldview-reflection"
@@ -59,7 +61,7 @@ import { resolveEntityTab, relatedTabsFor } from "@/lib/entity-tab"
 import { buildTrashConfirmText } from "@/lib/trash-confirm"
 import { useTranslatedField, useListContentTranslation } from "@/lib/i18n/useContentT"
 import { useDynamicTranslate } from "@/lib/i18n/useDynamicT"
-import { Plus, Globe, Search, Pencil } from "lucide-react"
+import { Plus, Globe, Search, Pencil, GitBranch } from "lucide-react"
 import { format } from "date-fns"
 
 const ACCENT = typeColor.worldview
@@ -121,6 +123,7 @@ function WvDetail({ wv, onEdit, tab: rawTab, setTab }: { wv: any; onEdit?: () =>
   const qc = useQueryClient()
   const tab = resolveEntityTab(rawTab)
   const owner = isOwner(user, wv)
+  const [forkOpen, setForkOpen] = useState(false)
   const { counts } = useRelatedGroups("worldview", wv.id)
   const translatedBelief = useTranslatedField("worldview", wv.id, "belief", wv.belief, isOwner(user, wv))
   const translatedConfirming = useTranslatedField("worldview", wv.id, "confirming_data", wv.confirming_data, isOwner(user, wv))
@@ -131,13 +134,15 @@ function WvDetail({ wv, onEdit, tab: rawTab, setTab }: { wv: any; onEdit?: () =>
   })
 
   return (
-    <EntityPage
+    <>
+      <EntityPage
       accent={ACCENT}
       icon={<Globe size={14} />}
       kicker={t("worldview.kicker")}
       dateStr={formatEntityStampFull(wv.created_at ?? wv.date, locale)}
       title={translatedBelief}
       tags={wv.tags?.length > 0 ? wv.tags.map((tg: string) => <span key={tg} style={tag(ACCENT)}>{tg}</span>) : undefined}
+      originBlock={<OriginBlock type="worldview" entityId={wv.id} isOwner={owner} />}
       actions={
         <>
           {onEdit && (
@@ -146,6 +151,11 @@ function WvDetail({ wv, onEdit, tab: rawTab, setTab }: { wv: any; onEdit?: () =>
             </ActionButton>
           )}
           {user && <EntityQuickAddMenu entityType="worldview" entityId={wv.id} entityName={wv.belief?.slice(0, 80) || ""} />}
+          {user && (
+            <ActionButton accent={ACCENT} icon={<GitBranch size={14} />} onClick={() => setForkOpen(true)}>
+              {t("actions.fork")}
+            </ActionButton>
+          )}
         </>
       }
       insights={
@@ -214,6 +224,8 @@ function WvDetail({ wv, onEdit, tab: rawTab, setTab }: { wv: any; onEdit?: () =>
       {tab === "history" && <EntityHistoryTab entityType="worldview" entityId={wv.id} isOwner={owner} />}
       {tab === "images" && <FilesTab entityType="worldview" entityId={wv.id} isOwner={owner} />}
     </EntityPage>
+    <ForkDialog entityType="worldview" entityId={wv.id} sourceTitle={wv.belief} open={forkOpen} onClose={() => setForkOpen(false)} />
+    </>
   )
 }
 

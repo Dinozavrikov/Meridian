@@ -10,6 +10,8 @@ from app.db.base import Base
 ROOT_TABLES = {m.__tablename__ for m in ENTITY_MODELS.values()} | {"labs", "results"}
 
 CAPTURED: dict[str, str] = {  # таблица -> вид элемента снимка (lab_checkpoints.collect_items)
+    "fork_items": "fork_item",
+    "record_licenses": "license",
     "labs": "lab", "results": "result", "result_source_links": "result_source_link", "links": "link",
     "entity_hypotheses": "entity_hypothesis", "entity_comments": "comment", "entity_images": "image",
     "entity_attachments": "attachment", "source_documents": "source", "entity_stages": "stage",
@@ -34,6 +36,7 @@ EXCLUDED: dict[str, str] = {
     "prediction_reflections": "личные диалоги рефлексии (raw_dialogue_text)",
     "question_answer_feedback": "личный лог подсказок ИИ",
     "reposts": "происхождение копии; сама копия записи входит в снимок",
+    "forks": "операционное состояние ветвления (очередь, манифест, прогресс), не содержимое лаборатории",
     "record_shares": "согласие владельца на открытие записи через связь: право доступа, а не содержимое; при восстановлении снимка согласие нельзя возвращать молча",
     "result_edit_suggestions": "процесс предложений правок; принятое уже в body результата",
     "task_expectations": "личные ожидания пользователя с уверенностью",

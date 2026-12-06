@@ -57,4 +57,5 @@ async def get_db() -> AsyncSession:
 # `from app.db.session import AppSession`) безопасен: к моменту этой строки
 # AppSession уже полностью определён в этом модуле.
 from app.services import event_log  # noqa: E402,F401
+from app.services import terms  # noqa: E402,F401  (условия при публикации)
 from app.services import mention_sync  # noqa: E402,F401  (упоминания в тексте)

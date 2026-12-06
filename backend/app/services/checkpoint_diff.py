@@ -17,9 +17,9 @@ IGNORED_FIELDS = frozenset({"updated_at"})
 # а не «изменение» (иначе каждая конкурирующая гипотеза старого снимка показывалась бы изменённой).
 ADDED_LATER_DEFAULTS = {"role": "alternative", "stance": "связано"}
 RECORD_KINDS = frozenset({"entity", "trashed"})
-CHILD_KINDS = frozenset({"comment", "tag", "image", "attachment", "source", "stage", "scale_value", "result_source_link",
+CHILD_KINDS = frozenset({"license", "comment_image", "comment", "tag", "image", "attachment", "source", "stage", "scale_value", "result_source_link",
                         "lab_member", "task_scale", "task_scale_hypothesis", "hyp_status_history", "post",
-                        "post_comment"})
+                        "post_comment", "fork_item"})
 LIFECYCLE = frozenset({"added", "removed", "trashed", "restored"})
 _LABEL_FIELD = {"observation": "title", "hypothesis": "name", "prediction": "title",
                 "worldview": "belief", "question": "title", "task": "name"}

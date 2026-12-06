@@ -14,7 +14,7 @@ services/checkpoint_hash.py.
 В СНИМОК ВХОДИТ (живое на момент снимка): сама лаба; 6 базовых типов с lab_id этой лабы; «отметки
 корзины» (тип+id без содержимого) для записей в корзине; Result лабы (кроме visibility='private' —
 личный черновик автора) и их связи с источниками; Link и EntityHypothesis, оба конца которых в
-снимке; дети живых записей (комментарии, теги, картинки и вложения С БАЙТАМИ, источники, стадии);
+снимке; дети живых записей (комментарии, теги, картинки, вложения и картинки из текстов С БАЙТАМИ, источники, стадии);
 значения шкал ВЛАДЕЛЬЦА записи и пользовательские шкалы (ScaleDef), на которые они ссылаются;
 состав участников лабы; шкалы задач (TaskScale) и их привязки к гипотезам; история статусов гипотез; посты ленты к гипотезам и наблюдениям и комментарии к постам гипотез.
 НЕ ВХОДИТ: EXCLUDED_CHILD_KINDS (с причинами); комментарии-«выводы рефлексии»; вложения в корзине;
@@ -43,8 +43,9 @@ from app.models.entities import (
     EntityAttachment, EntityHypothesis, EntityImage, EntityStage, EntityTag, Link, Result,
     ResultSourceLink, ScaleDef, ScaleValue, SourceDocument, Tag, HypStatusHistory, TaskScale, TaskScaleHypothesis,
 )
+from app.models.fork import ForkItem, RecordLicense
 from app.models.social import EntityComment, HypothesisPost, Lab, LabMember, ObservationPost, PostComment
-from app.services import attachment_storage, image_processing
+from app.services import attachment_storage, comment_images, image_processing
 from app.services.checkpoint_hash import SCHEMA_VERSION, commit_hash, item_hash, tree_hash
 from app.services.row_snapshot import serialize_row
 
@@ -61,7 +62,7 @@ CHECKPOINT_BLOB_DIR = "attachments/checkpoint_blobs"
 # Ключи POLYMORPHIC_CHILD_MODELS (app/core/entity_registry.py) -> что с ними делает снимок. Новый вид
 # ребёнка в реестре обязан попасть в один из двух списков: это проверяет тест (иначе тихо
 # не попадёт в снимок, а то и утечёт личное).
-INCLUDED_CHILD_KINDS = frozenset({"comment", "tag", "image", "attachment", "source", "stage", "scale_value"})
+INCLUDED_CHILD_KINDS = frozenset({"comment", "tag", "image", "attachment", "source", "stage", "scale_value", "fork_item", "license"})
 EXCLUDED_CHILD_KINDS: dict[str, str] = {
     "personal_core": "личная настройка ленты пользователя, не содержимое",
     "comment_seen": "личное состояние «прочитано», не содержимое",
@@ -70,12 +71,12 @@ EXCLUDED_CHILD_KINDS: dict[str, str] = {
     "reflection_insight": "то же",
     "content_translation": "кэш машинного перевода — производное",
 }
-FILE_KINDS = frozenset({"image", "attachment"})
+FILE_KINDS = frozenset({"image", "attachment", "comment_image"})
 # Виды «структурных» элементов (не дети полиморфных таблиц): тест требует, чтобы каждый был виден постороннему
 # по белому списку или явно скрыт.
 STRUCTURAL_KINDS = frozenset({"lab", "entity", "trashed", "result", "result_source_link", "link", "entity_hypothesis",
                               "scale_def", "lab_member", "task_scale", "task_scale_hypothesis", "hyp_status_history", "post",
-                              "post_comment"})
+                              "post_comment", "comment_image"})
 
 
 class CheckpointError(Exception):
@@ -157,23 +158,36 @@ async def collect_items(db: AsyncSession, lab_id: int) -> list[Item]:
             for row in (await db.execute(stmt)).scalars().all():
                 yield etype, row
 
-    from app.core.personal_notes import personal_comment_ids
+    from app.core.personal_notes import hidden_comment_ids
     comment_rows = [(etype, row) async for etype, row in poly(
         EntityComment, targets, or_(EntityComment.source.is_(None), EntityComment.source != "reflection_followup"))]
     per_entity: dict[tuple, list] = {}
     for etype, row in comment_rows:
         per_entity.setdefault((etype, row.entity_id), []).append((row.id, row.author_id, row.parent_id, row.stance))
     # личные заметки владельца не материал лаборатории (app.core.personal_notes): в снимок, который видят участники, не идут
-    hidden = set().union(*(personal_comment_ids(v, owners.get(k)) for k, v in per_entity.items())) if per_entity else set()
+    hidden: set[int] = set()
+    for k, v in per_entity.items():
+        hidden |= await hidden_comment_ids(db, v, owners.get(k))
     for etype, row in comment_rows:
         if row.id not in hidden:
             items.append(Item("comment", f"comment:{row.id}", etype, row.entity_id, serialize_row(row)))
+    # происхождение копий: и самих записей, и комментариев, попавших в снимок
+    async for etype, row in poly(ForkItem, targets):
+        items.append(Item("fork_item", f"fork_item:{etype}:{row.entity_id}", etype, row.entity_id, serialize_row(row)))
+    kept = {row.id: (etype, row.entity_id) for etype, row in comment_rows if row.id not in hidden}
+    if kept:
+        for row in (await db.execute(select(ForkItem).where(
+                ForkItem.entity_type == "comment", ForkItem.entity_id.in_(list(kept))))).scalars().all():
+            etype, eid = kept[row.entity_id]
+            items.append(Item("fork_item", f"fork_item:comment:{row.entity_id}", etype, eid, serialize_row(row)))
     async for etype, row in poly(EntityImage, targets):
         items.append(Item("image", f"image:{row.id}", etype, row.entity_id, serialize_row(row),
                           blob_src=_safe_path(image_processing.resolve_image_path, row.filename)))
     async for etype, row in poly(EntityAttachment, targets, EntityAttachment.deleted_at.is_(None)):
         items.append(Item("attachment", f"attachment:{row.id}", etype, row.entity_id, serialize_row(row),
                           blob_src=_safe_path(attachment_storage.resolve_attachment_path, row.storage_path)))
+    async for etype, row in poly(RecordLicense, targets):
+        items.append(Item("license", f"license:{row.id}", etype, row.entity_id, serialize_row(row)))
     async for etype, row in poly(SourceDocument, targets):
         items.append(Item("source", f"source:{row.id}", etype, row.entity_id, serialize_row(row)))
     async for etype, row in poly(EntityStage, stage_targets):
@@ -259,6 +273,15 @@ async def collect_items(db: AsyncSession, lab_id: int) -> list[Item]:
         for rl in (await db.execute(select(ResultSourceLink).where(ResultSourceLink.result_id.in_([r.id for r in results])))).scalars().all():
             items.append(Item("result_source_link", f"result_source_link:{rl.result_id}:{rl.source_document_id}",
                               "result", rl.result_id, serialize_row(rl)))
+
+    # картинки, на которые ссылаются тексты: в снимок идут сами байты, иначе подмену или пропажу файла
+    # проверка не заметит
+    for owner in list(items):
+        text = "\n".join(v for v in owner.data.values() if isinstance(v, str))
+        for name in comment_images.names_in(text):
+            items.append(Item("comment_image", f"comment_image:{owner.object_key}:{name}", owner.entity_type,
+                              owner.entity_id, {"filename": name, "in": owner.object_key},
+                              blob_src=os.path.join(comment_images.DIR, name)))
 
     items.sort(key=lambda i: i.object_key)
     keys = [i.object_key for i in items]
@@ -480,6 +503,8 @@ def sha256_file(path: str) -> str:
 def download_name(item) -> str:
     """Имя файла для скачивания: оригинальное имя вложения; у картинок на диске uuid, поэтому имя по id."""
     data = item.snapshot_data
+    if item.kind == "comment_image":
+        return data["filename"]
     if item.kind == "attachment" and data.get("filename"):
         return data["filename"]
     ext = os.path.splitext(data.get("filename") or "")[1]

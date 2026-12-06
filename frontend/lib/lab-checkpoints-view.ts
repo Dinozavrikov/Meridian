@@ -43,8 +43,8 @@ export const TYPE_PLURAL_KEYS: Record<string, string> = Object.fromEntries(
 )
 
 export const CHILD_KIND_ORDER = [
-  "tag", "scale_value", "stage", "comment", "source", "attachment", "image", "post", "post_comment",
-  "task_scale", "task_scale_hypothesis", "hyp_status_history", "lab_member", "result_source_link",
+  "tag", "scale_value", "stage", "comment", "source", "attachment", "image", "post", "post_comment", "comment_image", "license",
+  "task_scale", "task_scale_hypothesis", "hyp_status_history", "lab_member", "result_source_link", "fork_item",
 ] as const
 const CHILD_KIND_ALL = [...CHILD_KIND_ORDER, "link", "scale_def", "entity_hypothesis", "result", "lab", "entity"]
 export const CHILD_KIND_KEYS: Record<string, string> = Object.fromEntries(CHILD_KIND_ALL.map(k => [k, `labCheckpoints.child.${k}`]))
@@ -89,6 +89,8 @@ export function describeChild(kind: string, data: Record<string, unknown>, env: 
     case "tag": return s("name")
     case "source": return toPlainText(data.title, 160) || s("url")
     case "attachment": return s("filename")
+    case "comment_image": return s("filename")
+    case "license": return s("code")
     case "image": return s("caption") || s("description") || s("filename")
     case "stage": return env.stage(s("current_stage"))
     case "scale_value": return `${env.scaleName(s("scale_id"))}: ${String(data.value ?? "")}`
@@ -97,6 +99,7 @@ export function describeChild(kind: string, data: Record<string, unknown>, env: 
     case "hyp_status_history": return s("status")
     case "lab_member": return env.role(s("role"))
     case "result_source_link": return `#${String(data.source_document_id ?? "")}`
+    case "fork_item": return `#${String(data.source_id ?? "")}`
     default: return ""
   }
 }

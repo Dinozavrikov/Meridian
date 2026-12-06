@@ -31,6 +31,8 @@ function CommentCard({ c, onReply, currentUserId }: { c: any; onReply: (c: any) 
   const name = c.author_display || c.author_username
   const h = avatarHue(name)
   const isOwn = currentUserId !== undefined && currentUserId === c.author_id
+  const isArchived = !!c.is_archived
+  const isRemoved = !!c.is_removed
   const translatedContent = useTranslatedField("comment", c.id, "content", c.content, isOwn)
   const t = useT()
   const qc = useQueryClient()
@@ -39,18 +41,26 @@ function CommentCard({ c, onReply, currentUserId }: { c: any; onReply: (c: any) 
     mutationFn: () => api.delete(`/api/v1/comments/${c.id}`).then(r => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["comments", c.entity_type, c.entity_id] })
-      qc.invalidateQueries({ queryKey: ["feed"] })     // счётчик обсуждения на карточке
+      qc.invalidateQueries({ queryKey: ["feed"] })
       qc.invalidateQueries({ queryKey: ["unread"] })
     },
   })
   const nReplies = countReplies(c.replies)
   const onDelete = async () => {
-    // Удаление необратимо, а ответы других людей уходят вместе с комментарием (каскад) — подтверждение говорит об этом.
     const description = [
       nReplies > 0 ? t("discussion.deleteWithReplies", { n: nReplies }) : "",
       inLab ? t("discussion.deleteSnapshots") : "",
+      isArchived ? t("commentsPanel.removeArchiveCopyHint") : "",
     ].filter(Boolean).join(" ") || undefined
     if (await askConfirm({ title: t("discussion.deleteConfirm"), description, confirmLabel: t("confirm.delete"), tone: "danger" })) del.mutate()
+  }
+
+  if (isRemoved) {
+    return (
+      <div style={{ borderRadius: 10, padding: "12px 14px 11px", background: theme.bg1, border: `1px solid ${theme.ln1}` }}>
+        <div style={{ fontSize: 12.5, color: theme.tx4, marginBottom: 8 }}>{t("commentsPanel.commentRemoved")}</div>
+      </div>
+    )
   }
 
   return (
@@ -59,34 +69,51 @@ function CommentCard({ c, onReply, currentUserId }: { c: any; onReply: (c: any) 
       background: c.stance ? `${stanceColor}0c` : theme.bg1,
       border: `1px solid ${theme.ln1}`, borderLeft: `2.5px solid ${stanceColor}`,
     }}>
+      {isArchived && (
+        <div style={{ fontSize: 11, color: "#9696aa", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>{t("commentsPanel.archiveCopyLabel")}</span>
+          {isOwn && (
+            <button type="button" onClick={onDelete} disabled={del.isPending}
+              style={{ marginLeft: "auto", fontSize: 11, color: "#E74C3C", background: "none", border: "none", cursor: "pointer" }}>
+              {t("commentsPanel.removeArchiveCopy")}
+            </button>
+          )}
+        </div>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
-        <Link href={`/profile/${c.author_username}`}>
-          <Avatar name={name} avatarUrl={c.author_avatar_url} size={44} />
-        </Link>
-        <Link href={`/profile/${c.author_username}`}
-          style={{ fontSize: 15, fontWeight: 700, color: `hsl(${h},45%,62%)`, transition: "color 0.12s" }}
-          onMouseEnter={e => (e.currentTarget as HTMLElement).style.color = `hsl(${h},55%,72%)`}
-          onMouseLeave={e => (e.currentTarget as HTMLElement).style.color = `hsl(${h},45%,62%)`}
-        >
-          {name}
-        </Link>
+        {!isArchived && (
+          <>
+            <Link href={`/profile/${c.author_username}`}>
+              <Avatar name={name} avatarUrl={c.author_avatar_url} size={44} />
+            </Link>
+            <Link href={`/profile/${c.author_username}`}
+              style={{ fontSize: 15, fontWeight: 700, color: `hsl(${h},45%,62%)`, transition: "color 0.12s" }}
+              onMouseEnter={e => (e.currentTarget as HTMLElement).style.color = `hsl(${h},55%,72%)`}
+              onMouseLeave={e => (e.currentTarget as HTMLElement).style.color = `hsl(${h},45%,62%)`}
+            >
+              {name}
+            </Link>
+          </>
+        )}
         <span style={{ marginLeft: "auto", fontFamily: theme.mono, fontSize: 10, color: theme.tx4, flexShrink: 0 }}>{timeAgo(c.created_at, t)}</span>
       </div>
       <div style={{ fontSize: 12.5, color: theme.tx2, lineHeight: 1.55, marginBottom: 8 }}><RichContent text={translatedContent} stanceColor={stanceColor} /></div>
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <button onClick={() => onReply(c)} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: theme.tx4, background: "none", border: "none" }}>
-          <ReplyIcon size={12} /> {t("discussion.reply")}
-        </button>
-        <button onClick={() => setRepostOpen(true)} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: theme.tx4, background: "none", border: "none" }}>
-          <Repeat size={12} /> {t("discussion.repost")}
-        </button>
-        {isOwn && (
-          <button type="button" data-testid="comment-delete" onClick={onDelete} disabled={del.isPending}
-            style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: theme.tx4, background: "none", border: "none", marginLeft: "auto" }}>
-            <Trash2 size={12} /> {t("commentsPanel.deleteAction")}
+      {!isArchived && (
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <button onClick={() => onReply(c)} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: theme.tx4, background: "none", border: "none" }}>
+            <ReplyIcon size={12} /> {t("discussion.reply")}
           </button>
-        )}
-      </div>
+          <button onClick={() => setRepostOpen(true)} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: theme.tx4, background: "none", border: "none" }}>
+            <Repeat size={12} /> {t("discussion.repost")}
+          </button>
+          {isOwn && (
+            <button type="button" data-testid="comment-delete" onClick={onDelete} disabled={del.isPending}
+              style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: theme.tx4, background: "none", border: "none", marginLeft: "auto" }}>
+              <Trash2 size={12} /> {t("commentsPanel.deleteAction")}
+            </button>
+          )}
+        </div>
+      )}
       {repostOpen && (
         <CommentRepostModal commentId={c.id} content={c.content} authorName={c.author_display || c.author_username} onClose={() => setRepostOpen(false)} />
       )}

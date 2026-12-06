@@ -1,4 +1,5 @@
 "use client"
+import { EXTERNAL_REL } from "@/lib/external-link"
 // Прикрепление к Result уже существующего источника из этой же лабы —
 // не пересоздание/скрейпинг заново (см. решение с Алексеем: только источники,
 // уже прикреплённые к другим сущностям лабы, "чистая связь" — ResultSourceLink,
@@ -91,7 +92,7 @@ export function ResultSourcePicker({ resultId, labId, open, onClose, selectedIds
                   }}>
                   <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                     <div style={{ fontSize: 12.5, color: v2.t1, fontWeight: 500, lineHeight: 1.4 }}>{tSource(a.source, "title", a.source.title) || a.source.url}</div>
-                    <a href={a.source.url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
+                    <a href={a.source.url} target="_blank" rel={EXTERNAL_REL} onClick={e => e.stopPropagation()}
                       style={{ color: v2.t3, flexShrink: 0, display: "flex" }}>
                       <ExternalLink size={12} />
                     </a>

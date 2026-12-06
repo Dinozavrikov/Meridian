@@ -25,6 +25,7 @@ import { MaturationStepper } from "@/components/feed/maturation-stepper"
 import { PersonalCoreButton, type PersonalCoreContext, CoreOrbit } from "@/components/feed/PersonalCoreButton"
 import { VerifyTrack } from "@/components/feed/verify-track"
 import { GroupGraph } from "@/components/feed/group-graph"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { RichHtml } from "@/components/entities/rich-html"
 import { renderableHtml, isHtml } from "@/lib/render-safe-html"
 import { escapeHtml } from "@/lib/sanitize-html"
@@ -318,6 +319,7 @@ export function FeedGroupCard({ group, isNew = false, onTopic, full = false, isE
       {core.repost_of ? <RepostQuote repostOf={core.repost_of} /> : null}
 
       <Title className="mf-title"><Link href={full ? href : discussionHref}>{heading}</Link></Title>
+      {full && <OriginBlock type={core.type} entityId={core.entity_id} />}
       {coreTitle && coreText && (leadHtml ? (
         <RichHtml html={leadHtml} accent={typeColor[core.type] ?? NEUTRAL} className="mf-lead" style={leadStyle} />
       ) : (

@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, or_, func
 from app.core.prediction_status import CLOSED_PREDICTION_STATUSES
 from app.models.entities import Hypothesis, Observation, Prediction, Link, MaturitySuggestion, Tag, EntityTag, PredictionCalibrationResidue
+from app.services.fork_origin import not_inherited
 from app.services.calibration_source import (
     calibration_score, skill_multiplier, rows_for_personal, rows_for_public, rows_for_lab,
     brier_component, CREDIBILITY_K,  # реэкспорт — так продолжают работать существующие
@@ -145,7 +146,8 @@ async def _observation_evidence_query(db: AsyncSession, user_id: int, hypothesis
     if not signs:
         return []
     obs = (await db.execute(
-        select(Observation).where(Observation.id.in_(signs.keys()), Observation.deleted_at.is_(None))
+        select(Observation).where(Observation.id.in_(signs.keys()), Observation.deleted_at.is_(None),
+                                  not_inherited(Observation, "observation"))
     )).scalars().all()
     return [(o.id, signs[o.id], o.importance or 0) for o in obs]
 
@@ -249,7 +251,7 @@ async def _foreign_observation_compute(db: AsyncSession, hyp: Hypothesis, detail
         return 0.0
     owner_counted = {oid for oid, _, _ in await observation_evidence(db, hyp.user_id, hyp.id, memo)}
     obs = (await db.execute(
-        select(Observation).where(Observation.id.in_(votes.keys()), Observation.deleted_at.is_(None),
+        select(Observation).where(Observation.id.in_(votes.keys()), not_inherited(Observation, "observation"), Observation.deleted_at.is_(None),
                                   Observation.lab_id == hyp.lab_id)
     )).scalars().all()
     evidence = [(o.id, sum(votes[o.id].values()) / len(votes[o.id]), o.importance or 0)
@@ -522,7 +524,8 @@ async def observation_evidence_bulk(db: AsyncSession, hyps) -> dict[int, list[tu
     imp = {}
     if obs_ids:
         imp = {o.id: (o.importance or 0) for o in (await db.execute(
-            select(Observation).where(Observation.id.in_(obs_ids), Observation.deleted_at.is_(None)))).scalars()}
+            select(Observation).where(Observation.id.in_(obs_ids), Observation.deleted_at.is_(None),
+                                      not_inherited(Observation, "observation")))).scalars()}
     return {hid: [(oid, sg[oid], imp[oid]) for oid in sg if oid in imp] for hid, sg in signs.items()}
 
 

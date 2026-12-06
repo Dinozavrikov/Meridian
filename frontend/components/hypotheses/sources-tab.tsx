@@ -1,4 +1,5 @@
 "use client"
+import { EXTERNAL_REL } from "@/lib/external-link"
 import { askConfirmText } from "@/lib/confirm"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -158,7 +159,7 @@ function SourceCard({ src, onSetVerdict, onDelete, canEdit = true, tSrc }: {
         </div>
 
         <div style={{ display: "flex", gap: 2, flexShrink: 0, alignItems: "center" }}>
-          <a href={src.url} target="_blank" rel="noopener noreferrer"
+          <a href={src.url} target="_blank" rel={EXTERNAL_REL}
             onClick={e => e.stopPropagation()}
             style={{ padding: "4px 6px", color: "#9999a1", display: "flex", borderRadius: 5,
               textDecoration: "none", transition: "color 0.12s" }}

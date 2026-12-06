@@ -15,10 +15,10 @@ export const VISIBILITY_LEVELS = [
 export type VisibilityValue = typeof VISIBILITY_LEVELS[number]["value"]
 
 // Единый источник данных для чипа видимости в детальном просмотре сущности
-// (EntityActionsBar/visibilityNode) — раньше каждая страница (hypotheses,
-// tasks) держала свою локальную копию getVisOpts с дублирующимися лейблами
-// и иконками. labColor опционален — на некоторых страницах "лаборатория"
-// красится в акцентный цвет самой страницы, а не в фиксированный #4A90D9.
+// — раньше каждая страница (hypotheses, tasks) держала свою локальную копию
+// getVisOpts с дублирующимися лейблами и иконками. labColor опционален —
+// на некоторых страницах "лаборатория" красится в акцентный цвет самой
+// страницы, а не в фиксированный #4A90D9.
 export function getVisibilityOptions(
   t: (key: string) => string,
   labColor?: string,

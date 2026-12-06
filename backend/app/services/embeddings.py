@@ -220,3 +220,14 @@ async def reembed_all_entities(db: AsyncSession, batch_size: int = 20, only_stal
             updated += 1
         await db.commit()
     return {"total": total, "updated": updated, "failed": failed}
+
+
+async def copy_embedding(db: AsyncSession, entity_type: str, source_id: int, copy_id: int, user_id: int) -> None:
+    """Вектор для копии записи (ветвление): переносится вместе с меткой модели, без нового обращения к ней."""
+    row = (await db.execute(select(EntityEmbedding).where(
+        EntityEmbedding.entity_type == entity_type, EntityEmbedding.entity_id == source_id))).scalar_one_or_none()
+    if row is None:
+        return
+    db.add(EntityEmbedding(
+        user_id=user_id, entity_type=entity_type, entity_id=copy_id, text_snapshot=row.text_snapshot,
+        embedding=row.embedding, embedding_model=row.embedding_model, last_checked_at=row.last_checked_at))

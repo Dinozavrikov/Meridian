@@ -42,7 +42,7 @@ vi.mock("@/lib/i18n/useContentT", () => ({
   useListContentTranslation: () => [],
 }))
 vi.mock("@/lib/i18n/useDynamicT", () => ({ useDynamicTranslate: () => (s: string) => s }))
-vi.mock("@/lib/confirm", () => ({ askConfirmText: vi.fn() }))
+vi.mock("@/lib/confirm", () => ({ askConfirm: vi.fn(), askConfirmText: vi.fn() }))
 vi.mock("@/lib/toast", () => ({ toast: vi.fn() }))
 vi.mock("@/components/ui/avatar", async () => {
   const React = await import("react")
@@ -148,7 +148,7 @@ describe.each([390, 1280])("кнопка личного ядра при шири
     await page.viewport(width, 800)
     expect(["fine", "coarse"]).toContain(pointerMode())
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    // .mf — корень токенов ленты (--mf-*), без него цвета и рамки карточки не適用ятся
+    // .mf — корень токенов ленты (--mf-*), без него цвета и рамки карточки не применяются
     render(<QueryClientProvider client={qc}><div className="mf"><FeedStyles /><FeedGroupCard group={threeMembers} full /></div></QueryClientProvider>)
     await settled()
 

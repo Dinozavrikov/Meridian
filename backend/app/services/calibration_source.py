@@ -29,6 +29,15 @@ from app.models.entities import Prediction, PredictionCalibrationResidue as Resi
 
 UNVERIFIED = OPEN_PREDICTION_STATUS
 
+# Источник калибровки прогноза: NULL — свой прогноз, "fork" — копия, сделанная через
+# ветвление (backend/docs/FORKING.md). Копии прогнозов никогда не идут в калибровку.
+FORK_SOURCE = "fork"
+
+
+def _not_fork_prediction(model):
+    """SQL-условие: исключить скопированные прогнозы из калибровки."""
+    return model.calibration_source.is_(None) | (model.calibration_source != FORK_SOURCE)
+
 # Константа Бюльмана (credibility theory): после ~CREDIBILITY_K закрытых прогнозов в разрезе
 # доверяем эмпирической калибровке наполовину. При 0 прогнозов calibration_score вернёт None —
 # вызывающий сам решает нейтральное значение для своего контекста (multiplier: 1.0, сводка для
@@ -71,6 +80,8 @@ async def calibration_rows(db: AsyncSession, uid: int, viewer_id: int | None, *,
             model.user_id == uid, vis,
             model.confidence.isnot(None), model.status.notin_(list(unresolved)),
         )
+        if model is Prediction:
+            q = q.where(_not_fork_prediction(model))
         rows += [(c, s) for c, s in (await db.execute(q)).all()]
     return rows
 
@@ -112,6 +123,8 @@ async def rows_for_lab_by_user(db: AsyncSession, lab_id: int) -> dict[int, list[
             model.lab_id == lab_id,
             model.confidence.isnot(None), model.status != UNVERIFIED,
         )
+        if model is Prediction:
+            q = q.where(_not_fork_prediction(model))
         for uid, c, s in (await db.execute(q)).all():
             by_user.setdefault(uid, []).append((c, s))
     return by_user
@@ -127,8 +140,12 @@ async def calibration_status_counts(db: AsyncSession, uid: int) -> dict[str, int
     """status -> число прогнозов владельца (без онбординговых): живые + корзина + остатки."""
     counts: dict[str, int] = {}
     for model in (Prediction, Residue):
+        conds = [model.user_id == uid, model.is_onboarding == False]  # noqa: E712
+        if model is Prediction:
+            conds.append(_not_fork_prediction(model))
+        # удаленные прогнозы учитываются (deleted_at не отсекается)
         q = (select(model.status, func.count())
-             .where(model.user_id == uid, model.is_onboarding == False)  # noqa: E712
+             .where(*conds)
              .group_by(model.status))
         for status, n in (await db.execute(q)).all():
             counts[status] = counts.get(status, 0) + n
@@ -145,6 +162,7 @@ async def deleted_unverified_count(db: AsyncSession, uid: int, viewer_id: int | 
                  model.is_onboarding == False]  # noqa: E712
         if model is Prediction:
             conds.append(model.deleted_at.is_not(None))
+            conds.append(_not_fork_prediction(model))
         total += await db.scalar(select(func.count()).select_from(model).where(*conds)) or 0
     return total
 

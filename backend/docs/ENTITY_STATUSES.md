@@ -32,3 +32,8 @@
   (`process_prediction_close`: `evidence_signal` копится прибавлением и не вычитается — повторное закрытие или
   переоткрытие рассинхронизировали бы его), а калибровка читает уверенность живьём, и правка задним числом позволила бы
   «улучшить» её, зная исход. Сама калибровка считается на лету и больше не копится.
+
+**Копии прогнозов (fork).** Скопированные прогнозы (`calibration_source = "fork"`) исключены из калибровки:
+`calibration_source.py:calibration_rows`, `rows_for_lab_by_user` и `calibration_status_counts`
+не берут такие прогнозы, остаток `PredictionCalibrationResidue` для них не пишется
+(`services/soft_delete.py:_PRE_PURGE_HOOKS`), и `deleted_unverified_count` не считает копию.

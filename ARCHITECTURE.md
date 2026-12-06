@@ -198,6 +198,8 @@ Single `Link` table with `from_type/from_id/to_type/to_id`, `link_type`.
 
 ### 4.4 Audit, versions, checkpoints
 `Event`, `Session`, `EntityAttachmentVersion`, `LabCheckpoint`/`LabCheckpointItem`, `RecordShare`.
+
+**Forking** (spec: `backend/docs/FORKING.md`). A hypothesis or a worldview record (`FORK_ROOT_TYPES` in `services/fork_graph.py`) can be forked together with its directly connected records, which enter the branch only as surroundings of the root; a whole laboratory with its graph is meant to be forkable too (not implemented, see §11). The copy belongs to the user who forked it and records the original author as provenance. Public records carry CC BY-SA 4.0 (`PUBLIC_TERMS` in `core/record_terms.py`), granted when a record becomes public (`services/terms.py`), and a copy keeps the terms of its source (`ForkItem.source_terms`). Laboratory forks are designed to build on the checkpoint machinery: `LabCheckpoint.parent_id` already permits a cross-lab parent (a snapshot of another lab), `object_key` (`LabCheckpointItem.object_key`) stays stable for diff/merge, and the hash chain (`commit_hash`, `parent_commit_hash` in `services/checkpoint_hash.py`) is preserved on the copy rather than made temporary. Copied predictions never enter calibration: they carry `calibration_source = "fork"` and `PredictionCalibrationResidue` is not written for them (`services/calibration_source.py:calibration_rows`, `services/soft_delete.py:_PRE_PURGE_HOOKS`). Execution is asynchronous: a request creates a `forks` row and queues it on Redis, and the `fork-worker` service copies everything in one transaction and only then marks the fork ready, so half-copied records are never visible and cancelling before that commit leaves no rows or files.
 ## 5. Frontend
 
 ### 5.1 Routing
@@ -313,7 +315,10 @@ Backups: `scripts/backup/` with age-encryption. You supply your own age public k
   - Check comprehension with a person who has not seen the feature, by asking what happens after pressing the action and who will see the result.
 - **Personal assemblies have no limits, by decision.** Load was measured only for one viewer with sequential requests. Not measured: concurrent requests, many assignments that each have many linked records, and a much larger feed. The assignment lists read all records of the feed on every request, and linked records inside a card are not paginated, so the response grows with them. The first response to load problems is measuring these cases.
 - **A new private record does not show up in the public feed.** A record created from a card there is private by default, so the card still says that the feed has no linked records and does not explain why. Linking an existing record that is outside the feed looks the same.
+- **Two dialog shells.** `Modal` in `components/ui/modal.tsx` keeps the older grey look. Its `meridian` prop switches to the shell that matches `ConfirmHost`, and `ForkDialog` uses it. Wanted: every dialog on the new shell, with matching buttons, checked on a narrow screen.
+- **Record forms are built separately.** The creation and edit forms of the record types do not share one skeleton (`components/entities/forms/observation-form.tsx`, `components/entities/forms/prediction-form.tsx`, and separate modals and pages for the other types), so a change that must reach every form, such as the visibility warning, has to be repeated and can be missed. Wanted: one form skeleton for all record types.
 - **Translation check has a blind spot:** two values swapped under correct keys that carry no placeholders cannot be detected.
+- **Fork is partly implemented** (`backend/docs/FORKING.md`). The server side of the first stage is in place: one record with its directly connected records is copied by `services/fork_copy.py`, `services/fork_graph.py` and `services/fork_files.py`, run by `services/fork_runner.py` and `services/fork_worker.py`, and exposed by `api/v1/forks.py`. The interface for one record (the branch dialog, the origin block, publishing and deleting a branch) is in `components/forks/ForkDialog.tsx`, `components/forks/OriginBlock.tsx` and `components/forks/PublishDialog.tsx`. Laboratory forks and the fate of copies on account deletion are not done.
 
 ---
 ## 12. Contributor recipes
@@ -336,6 +341,9 @@ Backups: `scripts/backup/` with age-encryption. You supply your own age public k
 - `_ENTITY_MODELS` deduplication.
 - `EncryptedText` observability.
 - CI.
+- **Fork:** the stage-3 UI for "keep / delete / anonymize" per copy, merge conflicts on equal `object_key`, and cross-instance naming for federation.
+- Branching another user's non-public content of a closed laboratory — not supported; depends on access-control design, deferred to open questions.
+- A copy of a closed prediction remains private forever — conflicts with status transfer, not resolved here.
 
 ## 14. References
 

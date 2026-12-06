@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user
 from app.core.entity_registry import ENTITY_MODELS
-from app.core.lab_access import (_title_of, resolve_lab_attachment, ensure_prediction_visibility_not_frozen,
-                                 reset_shares_on_visibility_change)
+from app.core.lab_access import _title_of
 from app.models.social import Lab
 from app.services.events import emit_event
+from app.services.visibility_change import apply_visibility
 from app.models.entities import RecordShare
 from app.db.session import get_db
 from app.models.user import User
@@ -49,15 +49,7 @@ async def set_visibility(entity_type: str, entity_id: int, body: VisibilityIn,
         raise HTTPException(403, "Менять видимость может только автор")
     if body.visibility == "lab" and not body.lab_id:
         raise HTTPException(400, "Для видимости «Лаборатория» выберите лабораторию")
-    # lab_id живёт только вместе с видимостью «Лаборатория»: иначе запись унесёт «залипшую» лабу
-    lab_id = body.lab_id if body.visibility == "lab" else None
-    new_visibility = await resolve_lab_attachment(db, lab_id, body.visibility, user.id)
-    if entity_type == "prediction":
-        ensure_prediction_visibility_not_frozen(obj, new_visibility, lab_id)
-    # Согласия на открытие через связь и событие visibility_changed — в одной общей функции (до присваивания).
-    await reset_shares_on_visibility_change(db, entity_type, obj, new_visibility, lab_id, actor_id=user.id)
-    obj.visibility = new_visibility
-    obj.lab_id = lab_id
+    await apply_visibility(db, entity_type, obj, body.visibility, body.lab_id, user.id)
     await db.commit()
     return VisibilityOut(entity_type=entity_type, entity_id=entity_id, visibility=obj.visibility, lab_id=obj.lab_id)
 

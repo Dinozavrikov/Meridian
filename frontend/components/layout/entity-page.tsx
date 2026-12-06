@@ -23,6 +23,8 @@ interface EntityPageProps {
   dateStr?: string
   title: React.ReactNode
   tags?: React.ReactNode
+  /** Блок происхождения копии (ветки) — под заголовком записи */
+  originBlock?: React.ReactNode
   /** ряд кнопок под заголовком; главное действие — одно, остальные контурные */
   actions?: React.ReactNode
   /** полосы под действиями: проверка противоречий, подсказки рефлексии */
@@ -44,7 +46,7 @@ interface EntityPageProps {
  * На широкой панели обе колонки прокручиваются независимо, паспорт всегда на виду.
  */
 export function EntityPage({
-  accent, icon, kicker, dateStr, title, tags, actions, insights, passport, tabs, activeTab, onTabChange, scrollKey, children,
+  accent, icon, kicker, dateStr, title, tags, originBlock, actions, insights, passport, tabs, activeTab, onTabChange, scrollKey, children,
 }: EntityPageProps) {
   const t = useT()
   const [ref, size] = useElementSize<HTMLDivElement>()
@@ -70,6 +72,7 @@ export function EntityPage({
         {title}
       </h2>
       {tags && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12 }}>{tags}</div>}
+      {originBlock && <div style={{ marginTop: 10 }}>{originBlock}</div>}
       {actions && (
         <div style={narrow
           ? { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginTop: 18 }

@@ -1,4 +1,5 @@
 "use client"
+import { EXTERNAL_REL } from "@/lib/external-link"
 // Детальный просмотр Result: тело документа, публикация (owner/admin, только
 // из visibility=="lab" — см. results.py publish_result), список предложенных
 // правок с клиентским диффом (сам диф нигде не хранится, только полное
@@ -178,7 +179,7 @@ export function ResultDetailModal({ resultId, onClose, canManage, isMember, labI
               {linkedSources.map((l: any) => (
                 <div key={l.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "7px 10px", borderRadius: 7, background: v2.bg, border: `1px solid ${v2.bd}` }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <a href={l.source.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: v2.t1, textDecoration: "none", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <a href={l.source.url} target="_blank" rel={EXTERNAL_REL} style={{ fontSize: 12, color: v2.t1, textDecoration: "none", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {l.source.title || l.source.url}
                     </a>
                     <div style={{ fontSize: 10, color: v2.t3, marginTop: 2 }}>

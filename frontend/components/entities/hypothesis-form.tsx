@@ -14,6 +14,7 @@ import { HYPOTHESIS_STATUSES } from "@/lib/hypothesis-constants"
 import { FormError, FormFooter, LabLockedNote, RichTextField, useSubmitExtras } from "@/components/entities/forms/form-parts"
 import { applyLabLock, initialVisibilityFields, isLabLocked } from "@/lib/lab-lock"
 import { useT } from "@/lib/i18n/useT"
+import { PublicTermsNote } from "@/components/ui/public-terms-note"
 import { useDynamicTranslate } from "@/lib/i18n/useDynamicT"
 
 const ACCENT = "#4A90D9"
@@ -150,6 +151,7 @@ export function HypForm({ initial, onSave, onCancel, labs, hideLinksAndImages, l
             {labs.map((l: any) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         )}
+        <PublicTermsNote visible={form.visibility === "public"} />
       </div>
       )}
 

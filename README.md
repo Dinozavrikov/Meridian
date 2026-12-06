@@ -16,6 +16,7 @@ Try it: [Meridian: check an idea, then show it to people](https://miridin.com) �
 ## What it does
 
 - **Laboratories:** a shared space around one question. Invite people, give them roles, save snapshots of where you are, and see who predicts best.
+- **Branching:** copy a hypothesis or a belief together with the records around it into your own space and continue on your own. The original author stays credited. Public records are shared under CC BY-SA 4.0, the code under AGPL-3.0.
 - **Your thinking in one place:** observations, hypotheses, predictions, beliefs, questions and tasks, connected into a graph you can explore.
 - **Your own feed assemblies:** gather one card around any record with the records linked to it directly. Only you see the assembly.
 - **Honest-thinking tools:** ask "what would prove me wrong?", check whether your evidence is varied enough, separate facts from interpretations, and see how well your forecasts match reality.
@@ -161,6 +162,7 @@ Meridian: место, где можно выяснить, правы ли вы. 
 ## Что умеет
 
 - **Лаборатории:** общее пространство вокруг одного вопроса. Зовите людей, раздавайте роли, сохраняйте снимки того, где вы сейчас, и смотрите, кто точнее всех предсказывает.
+- **Ветвление:** скопируйте гипотезу или убеждение вместе с записями вокруг в свое пространство и продолжайте самостоятельно. Автор оригинала остается указан. Публичные записи открыты на условиях CC BY-SA 4.0, код на условиях AGPL-3.0.
 - **Ваши мысли в одном месте:** наблюдения, гипотезы, прогнозы, убеждения, вопросы и задачи, связанные в граф, по которому можно ходить.
 - **Свои сборки в ленте:** соберите вокруг любой записи карточку с записями, напрямую связанными с ней. Эту сборку видите только вы.
 - **Инструменты честного мышления:** спросить себя «что докажет, что я неправ?», проверить, достаточно ли разнообразны ваши свидетельства, отделить факты от трактовок и увидеть, насколько ваши прогнозы совпадают с реальностью.

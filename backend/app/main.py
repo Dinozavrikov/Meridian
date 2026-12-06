@@ -67,7 +67,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.api.v1 import personal_cores, trash
+from app.api.v1 import forks, personal_cores, trash
 
 for router in [
     auth.router,
@@ -107,6 +107,7 @@ for router in [
     maturity_model.router,
     privacy_facts.router,
     personal_cores.router,
+    forks.router,
 ]:
     app.include_router(router, prefix="/api/v1")
 

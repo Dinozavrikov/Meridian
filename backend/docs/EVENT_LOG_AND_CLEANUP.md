@@ -63,6 +63,15 @@ CASCADE` — при hard delete родителя дочерние строки �
 это отдельная, всё ещё не реализованная GC-задача (см. докстринг
 `EntityAttachment` в `models/entities.py`), не смешивать с этим PR.
 
+**Форк (планируется).** При fork копии полиморфных детей записи подчиняются той же цели
+`POLYMORPHIC_CHILD_MODELS` — при удалении копии чистятся те же дочерние таблицы. Форк
+строит живые строки, а не снимок: вложения копируются как файлы и адресуются по
+`storage_path` (`app/models/entities.py:EntityAttachment`, `storage_path:682` — uuid +
+расширение, без хеша содержимого); `blob_sha256` (`app/models/checkpoints.py:
+LabCheckpointItem:54`) относится только к снимковым блобам, не к вложениям. Физическая
+чистка вложений — по константе `ATTACHMENT_GC_AFTER_DAYS` (`app/services/attachment_gc.py`),
+снимковые блобы — через `checkpoint_gc`.
+
 `IMAGES_DIR`/`resolve_image_path` живут в `services/image_processing.py`
 (раньше `IMAGES_DIR` дублировался как локальная константа в
 `api/v1/images.py`) — симметрично `attachment_storage.py`, чтобы

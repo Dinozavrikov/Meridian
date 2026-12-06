@@ -1,4 +1,6 @@
 "use client"
+import { EXTERNAL_REL } from "@/lib/external-link"
+import { PublicTermsNote } from "@/components/ui/public-terms-note"
 import { askConfirmText } from "@/lib/confirm"
 import { Suspense } from "react"
 import { useState, useEffect, useRef } from "react"
@@ -40,6 +42,7 @@ import { statusBadge, typeColor, mono, sectionSearch, sectionSearchWrap, theme }
 import { EntityConversation } from "@/components/entities/entity-conversation"
 import { Plus, X, Search, Trash2, Pencil, ChevronRight, BarChart2, Link2, CheckCircle, XCircle, HelpCircle, ExternalLink, CheckSquare, Lock, FlaskConical, Globe, AlertTriangle } from "lucide-react"
 import { ListFilters } from "@/components/entities/list-filters"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { VisibilityTabs } from "@/components/entities/visibility-tabs"
 import { type VisibilityValue } from "@/lib/visibility-levels"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -289,7 +292,7 @@ function HypSourcesMini({ hypId }: { hypId: number }) {
                   </div>
                 </div>
                 {/* ссылка */}
-                <a href={src.url} target="_blank" rel="noopener noreferrer"
+                <a href={src.url} target="_blank" rel={EXTERNAL_REL}
                   style={{ color: "#96969d", flexShrink: 0, display: "flex", transition: "color 0.12s" }}
                   onMouseEnter={e => (e.currentTarget.style.color = "#4A90D9")}
                   onMouseLeave={e => (e.currentTarget.style.color = "#9a9aa1")}>
@@ -740,6 +743,7 @@ export function TaskDetail({ task, allHyps, onEdit, canEdit = true, extraTabs, r
         kicker={t("tasks.kicker")}
         dateStr={formatEntityStampFull(task.created_at, locale) ?? ""}
         title={translatedName}
+        originBlock={<OriginBlock type="task" entityId={task.id} isOwner={owner} />}
         actions={
           <>
             {onEdit && (
@@ -912,6 +916,7 @@ function TaskForm({ initial, onSave, onCancel, labs }: any) {
                     </span>
                   </div>
                 )}
+                <PublicTermsNote visible={derivedVisibility === "public"} />
               </>
             )
           })()
@@ -939,6 +944,7 @@ function TaskForm({ initial, onSave, onCancel, labs }: any) {
                 {labs.map((l: any) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             )}
+            <PublicTermsNote visible={form.visibility === "public"} />
           </>
         )}
       </div>

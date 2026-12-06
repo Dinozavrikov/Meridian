@@ -279,6 +279,82 @@ export const taskApi = {
     api.post(`/api/v1/tasks/expectations/${id}/dismiss`).then(r => r.data),
 }
 
+// ── Forks ─────────────────────────────────────────────────────────────────
+export interface ForkNode { type: string; id: number }
+
+export interface ForkPreviewItem { type: string; id: number; title: string }
+
+export interface ForkEstimate {
+  records: number
+  max_records: number
+  files: number
+  bytes: number
+  max_bytes: number
+  fits: boolean
+}
+
+export type ForkState = "copying" | "ready" | "failed" | "cancelled" | "deleted"
+
+export interface Fork {
+  id: number
+  state: ForkState
+  source_type: string
+  source_id: number
+  root_type: string | null
+  root_id: number | null
+  total_items: number
+  done_items: number
+  skipped_items: number
+  total_bytes: number
+  error: string | null
+  created_at: string
+  finished_at: string | null
+}
+
+export interface ForkOrigin {
+  forked_at: string | null
+  fork_id: number | null
+  from_own: boolean
+  author: { username: string; display_name: string | null } | null
+  source_author: { username: string; display_name: string | null } | null
+  source: { type: string; id: number } | null
+  terms: string | null
+  inherited: { status: string; maturity: number; history: string } | null
+  closed_before_fork: boolean
+}
+
+export interface ForkCreateIn {
+  type: string
+  id: number
+  token: string
+  extra: ForkNode[]
+}
+
+export const forksApi = {
+  estimate: (body: { type: string; id: number; extra: ForkNode[] }) =>
+    api.post<ForkEstimate>("/api/v1/forks/estimate", body).then(r => r.data),
+  origin: (type: string, id: number) =>
+    api.get<ForkOrigin | null>(`/api/v1/forks/origin/${encodeURIComponent(type)}/${id}`).then(r => r.data),
+  delete: (id: number) =>
+    api.delete<{ state: string; deleted: number; skipped: number }>(`/api/v1/forks/${id}`).then(r => r.data),
+  preview: (type: string, id: number) =>
+    api.get<ForkPreviewItem[]>(`/api/v1/forks/preview?type=${encodeURIComponent(type)}&id=${id}`).then(r => r.data),
+  create: (body: ForkCreateIn) =>
+    api.post<Fork>("/api/v1/forks", body).then(r => r.data),
+  get: (id: number) => api.get<Fork>(`/api/v1/forks/${id}`).then(r => r.data),
+  cancel: (id: number) => api.post<Fork>(`/api/v1/forks/${id}/cancel`).then(r => r.data),
+  list: () => api.get<Fork[]>("/api/v1/forks").then(r => r.data),
+  publication: (id: number) => api.get<{ items: PublicationItem[] }>(`/api/v1/forks/${id}/publication`).then(r => r.data.items),
+  publish: (id: number, items: { type: string; id: number }[]) =>
+    api.post<{ published: number }>(`/api/v1/forks/${id}/publish`, { items }).then(r => r.data),
+}
+
+export interface PublicationItem {
+  type: string; id: number; title: string; visibility: string
+  blocked: "in_lab" | null; irreversible: boolean
+}
+
+
 // ── Graph ─────────────────────────────────────────────────────────────────
 export const graphApi = {
   get: () => api.get("/api/v1/graph/").then(r => r.data),

@@ -96,3 +96,25 @@ describe("HypForm: общий контракт форм", () => {
     expect((screen.getByText(S["actions.save"]).closest("button") as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe("HypForm: предупреждение про CC BY-SA", () => {
+  const NOTE = S["visibility.publicTerms"]
+  it("выбор «Публично» показывает предупреждение, возврат на «Личное» убирает", () => {
+    render(<HypForm onSave={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.queryByText(NOTE)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: S["visibility.public"] }))
+    expect(screen.getByText(NOTE)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: S["visibility.private"] }))
+    expect(screen.queryByText(NOTE)).toBeNull()
+  })
+
+  it("в публичной лаборатории предупреждение есть, в закрытой нет", () => {
+    labsState.data = [{ id: 5, is_public: true }]
+    const { unmount } = render(<HypForm onSave={vi.fn()} onCancel={vi.fn()} lockedLabId={5} />)
+    expect(screen.getByText(NOTE)).toBeTruthy()
+    unmount()
+    labsState.data = [{ id: 5, is_public: false }]
+    render(<HypForm onSave={vi.fn()} onCancel={vi.fn()} lockedLabId={5} />)
+    expect(screen.queryByText(NOTE)).toBeNull()
+  })
+})

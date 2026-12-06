@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from app.core.prediction_status import CLOSED_PREDICTION_STATUSES, CONFIRMED_PREDICTION_STATUSES
 from app.models.entities import Link, Observation, SourceDocument, Prediction, Hypothesis
 from app.services.embeddings import vectors_for
+from app.services.fork_origin import inherited_source_ids, not_closed_before_fork, not_inherited
 
 # Порог косинусного сходства, при котором два источника считаются
 # пересказом одного и того же материала, а не независимыми свидетельствами.
@@ -79,7 +80,8 @@ async def _confirming_refuting_observations(db: AsyncSession, user_id: int, hyp_
         return [], []
 
     obs_rows = (await db.execute(
-        select(Observation).where(Observation.id.in_(sign_by_obs_id.keys()), Observation.deleted_at.is_(None))
+        select(Observation).where(Observation.id.in_(sign_by_obs_id.keys()), Observation.deleted_at.is_(None),
+                                  not_inherited(Observation, "observation"))
     )).scalars().all()
 
     confirming = [o for o in obs_rows if sign_by_obs_id.get(o.id) == 1]
@@ -95,6 +97,8 @@ async def _confirming_refuting_sources(db: AsyncSession, hyp_id: int):
             SourceDocument.status == "done",
         )
     )).scalars().all()
+    skip = await inherited_source_ids(db, hyp_id)
+    rows = [s for s in rows if s.id not in skip]
     confirming = [s for s in rows if s.verdict == "confirms"]
     refuting = [s for s in rows if s.verdict == "refutes"]
     return confirming, refuting
@@ -143,6 +147,7 @@ async def _confirming_refuting_predictions(db: AsyncSession, hyp: Hypothesis):
             Prediction.hypothesis_id == hyp.id,
             # deleted_at умышленно НЕ фильтруется: закрытые прогнозы из корзины остаются в track record
             Prediction.user_id == hyp.user_id,
+            not_closed_before_fork(Prediction),
             Prediction.status.in_(CLOSED_PREDICTION_STATUSES),
         )
     )).scalars().all()

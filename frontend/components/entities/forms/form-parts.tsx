@@ -7,6 +7,7 @@
 // Правка здесь меняет ВСЕ формы сразу — так и задумано (см. README.md рядом).
 import { useRef, useState, type CSSProperties } from "react"
 import { useT } from "@/lib/i18n/useT"
+import { PublicTermsNote } from "@/components/ui/public-terms-note"
 import { Button } from "@/components/ui/button"
 import { RichTextEditor } from "@/components/entities/rich-text-editor"
 import type { PendingLink } from "@/components/entities/entity-link-picker"
@@ -40,9 +41,12 @@ export function LabLockedNote({ labId = null }: { labId?: number | null }) {
     : visibility === "lab" ? t("forms.lockedToLab.lab") : t("forms.lockedToLab")
   const color = visibility === "public" ? "#E7A33C" : "#4A90D9"
   return (
+    <>
     <div data-testid="lab-locked-note" style={{ fontSize: 11, color, padding: "8px 12px", borderRadius: 8, background: color + "12", border: `1px solid ${color}30` }}>
       {text}
     </div>
+    <PublicTermsNote visible={visibility === "public"} />
+    </>
   )
 }
 

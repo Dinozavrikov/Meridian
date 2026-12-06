@@ -36,7 +36,8 @@ async def _refuse_if_lab_goal(db: AsyncSession, entity_type: str, entity_id: int
         raise HTTPException(400, f"Сначала отвяжите цель от лаборатории «{lab.name}»")
 
 
-async def soft_delete_entity(db: AsyncSession, entity_type: str, obj, user: User) -> None:
+async def soft_delete_entity(db: AsyncSession, entity_type: str, obj, user: User, *, commit: bool = True) -> None:
+    """commit=False нужен, когда в корзину уходит набор записей одной транзакцией (удаление ветки)."""
     await _refuse_if_lab_goal(db, entity_type, obj.id)
     obj.deleted_at = datetime.now(timezone.utc)
     if entity_type == "observation":
@@ -47,7 +48,8 @@ async def soft_delete_entity(db: AsyncSession, entity_type: str, obj, user: User
         entity_type=entity_type, entity_id=obj.id,
         lab_id=obj.lab_id, visibility=obj.visibility,
     )
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def restore_entity(db: AsyncSession, entity_type: str, obj, user: User) -> None:
@@ -66,6 +68,8 @@ async def restore_entity(db: AsyncSession, entity_type: str, obj, user: User) ->
 async def _prediction_calibration_residue(db: AsyncSession, pred) -> None:
     """Перед окончательным удалением прогноза сохраняем то, что нужно калибровке (без содержания):
     уверенность, исход, видимость/лабу и имена тегов гипотезы. См. PredictionCalibrationResidue."""
+    if getattr(pred, "calibration_source", None) == "fork":
+        return  # копия прогноза при ветвлении никогда не идет в калибровку
     tag_names: list[str] = []
     if pred.hypothesis_id:
         tag_names = list((await db.execute(

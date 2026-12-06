@@ -9,6 +9,12 @@ vi.mock("@/lib/api", async orig => ({ ...(await orig<object>()), api: { get: vi.
 
 import { TermsBody } from "./TermsBody"
 import { TermsHero } from "./TermsHero"
+import { TERMS_REVISION } from "@/lib/terms"
+
+// дата редакции из того же источника, что и герой: обновление условий не должно ломать тест
+const REV_DATE = new Date(`${TERMS_REVISION.date}T12:00:00`)
+const REV_MONTH = REV_DATE.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }).split(" ")[1]
+const REV_YEAR = String(REV_DATE.getFullYear())
 
 beforeEach(() => { useStore.setState({ locale: "ru" }) })
 
@@ -35,8 +41,8 @@ describe("страница условий", () => {
   })
   it("герой: номер редакции, дата по-русски и фраза о принятии условий", () => {
     render(<TermsHero />)
-    expect(screen.getByText(/ред\. 2\.0/)).toBeTruthy()
-    expect(screen.getByText(c => /^с .*2026/.test(c) && /ноября/.test(c))).toBeTruthy()
+    expect(screen.getByText(new RegExp(`ред\\. ${TERMS_REVISION.version.replace(".", "\\.")}`))).toBeTruthy()
+    expect(screen.getByText(c => c.startsWith("с ") && c.includes(REV_YEAR) && c.includes(REV_MONTH))).toBeTruthy()
     expect(screen.getByText(STRINGS["termsPage.accept"])).toBeTruthy()
   })
 })

@@ -1,6 +1,7 @@
 "use client"
 import { Lock, Users, Globe } from "lucide-react"
 import { useT } from "@/lib/i18n/useT"
+import { PublicTermsNote } from "@/components/ui/public-terms-note"
 
 interface VisibilitySelectProps {
   value: string
@@ -52,6 +53,7 @@ export function VisibilitySelect({ value, onChange, labId, onLabChange, labs = [
           </select>
         </div>
       )}
+      <PublicTermsNote visible={value === "public"} />
     </div>
   )
 }

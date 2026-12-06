@@ -1,4 +1,5 @@
 import createDOMPurify from "dompurify"
+import { EXTERNAL_HREF, EXTERNAL_REL } from "@/lib/external-link"
 
 /** Экранирование текста для вставки в HTML. */
 export function escapeHtml(s: string): string {
@@ -54,6 +55,8 @@ function getPurifier(): Purifier | null {
       if (el.getAttribute("target") === "_blank") el.setAttribute("rel", "noopener noreferrer")
       else el.removeAttribute("target")
     }
+    // внешние ссылки пользователей: без веса для поиска и без window.opener
+    if (el.tagName === "A" && EXTERNAL_HREF.test(el.getAttribute("href") ?? "")) el.setAttribute("rel", EXTERNAL_REL)
   })
   purifier = p
   return p

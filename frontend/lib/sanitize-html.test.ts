@@ -49,17 +49,22 @@ describe("sanitizeHtml: сохраняет нужное", () => {
     "<blockquote>q</blockquote>",
     "<pre><code>x = 1</code></pre>",
     '<a href="meridian://hypothesis/3">гипотеза</a>',
-    '<a href="https://example.com/a?b=1">ссылка</a>',
     '<a href="mailto:a@b.test">почта</a>',
     '<img src="/api/uploads/a.png" alt="a">',
   ])("%s", frag => {
     expect(sanitizeHtml(frag)).toContain(frag)
   })
 
+  it("внешняя ссылка сохраняет адрес и текст (rel проверяет external-links.test.ts)", () => {
+    const out = sanitizeHtml('<a href="https://example.com/a?b=1">ссылка</a>')
+    expect(out).toContain('href="https://example.com/a?b=1"')
+    expect(out).toContain(">ссылка</a>")
+  })
+
   it("target=_blank получает rel=noopener noreferrer, другие target убираются", () => {
     const blank = sanitizeHtml('<a href="https://example.com" target="_blank">x</a>')
     expect(blank).toContain('target="_blank"')
-    expect(blank).toContain('rel="noopener noreferrer"')
+    expect(blank).toMatch(/rel="[^"]*noopener noreferrer[^"]*"/)
     expect(sanitizeHtml('<a href="https://example.com" target="_top">x</a>')).not.toContain("target")
   })
 })

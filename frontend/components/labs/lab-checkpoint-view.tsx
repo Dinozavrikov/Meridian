@@ -27,7 +27,7 @@ const lineStyle: CSSProperties = { display: "flex", alignItems: "baseline", gap:
 function ChildEntry({ kind, e, ctx }: { kind: string; e: ViewChild; ctx: Ctx }) {
   const { t } = ctx
   const text = describeChild(kind, e.data, ctx.env)
-  if (kind === "attachment" || kind === "image") {
+  if (kind === "attachment" || kind === "image" || kind === "comment_image") {
     const ready = typeof e.item_id === "number" && !e.file_missing
     return (
       <div style={lineStyle}>

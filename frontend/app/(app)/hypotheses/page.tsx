@@ -31,7 +31,7 @@ import { formatEntityStampFull } from "@/lib/theme"
 import { EntityListItem } from "@/components/layout/entity-list-item"
 import { useStore } from "@/lib/store"
 import { isOwner } from "@/lib/ownership"
-import { Plus, Lightbulb, Search, Pencil } from "lucide-react"
+import { Plus, Lightbulb, Search, Pencil, GitBranch } from "lucide-react"
 import { PageShell, PageContent, SPLIT_BODY_STYLE } from "@/components/layout/page-shell"
 import { usePagination, PaginationBar } from "@/components/layout/pagination"
 import { ResizableLayout, useIsMobile } from "@/components/layout/resizable-layout"
@@ -56,6 +56,8 @@ import { AuthorChip } from "@/components/entities/author-chip"
 import { EntityPassport } from "@/components/entities/passport"
 import { EntityKnowledge } from "@/components/entities/entity-knowledge"
 import { useRelatedGroups } from "@/lib/use-related-groups"
+import { ForkDialog } from "@/components/forks/ForkDialog"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { resolveEntityTab, relatedTabsFor } from "@/lib/entity-tab"
 import { buildTrashConfirmText } from "@/lib/trash-confirm"
 import { useTranslatedField, useListContentTranslation } from "@/lib/i18n/useContentT"
@@ -71,6 +73,7 @@ function HypDetail({ hyp, labs, onEdit, tab: rawTab, setTab }: { hyp: any; labs:
   const user = useStore(s => s.user)
   const tab = resolveEntityTab(rawTab)
   const owner = isOwner(user, hyp)
+  const [forkOpen, setForkOpen] = useState(false)
   const { counts } = useRelatedGroups("hypothesis", hyp.id)
 
   const locale = useStore(s => s.locale)
@@ -94,13 +97,15 @@ function HypDetail({ hyp, labs, onEdit, tab: rawTab, setTab }: { hyp: any; labs:
 
 
   return (
-    <EntityPage
+    <>
+      <EntityPage
       accent={ACCENT}
       icon={<Lightbulb size={14} />}
       kicker={t("hypotheses.kicker")}
       dateStr={dateStr}
       title={translatedName}
       tags={hyp.tags?.length > 0 ? hyp.tags.map((tg: string) => <span key={tg} style={tag(ACCENT)}>{tg}</span>) : undefined}
+      originBlock={<OriginBlock type="hypothesis" entityId={hyp.id} isOwner={owner} />}
       actions={
         <>
           {owner && (
@@ -110,6 +115,11 @@ function HypDetail({ hyp, labs, onEdit, tab: rawTab, setTab }: { hyp: any; labs:
           )}
           {user && <EntityQuickAddMenu entityType="hypothesis" entityId={hyp.id} entityName={hyp.name} />}
           {owner && <SuggestedObservationsButton hypothesisId={hyp.id} />}
+          {user && (
+            <ActionButton accent={ACCENT} icon={<GitBranch size={14} />} onClick={() => setForkOpen(true)}>
+              {t("actions.fork")}
+            </ActionButton>
+          )}
         </>
       }
       insights={
@@ -174,6 +184,8 @@ function HypDetail({ hyp, labs, onEdit, tab: rawTab, setTab }: { hyp: any; labs:
       {tab === "history" && <EntityHistoryTab entityType="hypothesis" entityId={hyp.id} isOwner={owner} />}
       {tab === "images" && <FilesTab entityType="hypothesis" entityId={hyp.id} isOwner={owner} />}
     </EntityPage>
+    <ForkDialog entityType="hypothesis" entityId={hyp.id} sourceTitle={hyp.name} open={forkOpen} onClose={() => setForkOpen(false)} />
+    </>
   )
 }
 

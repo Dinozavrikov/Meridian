@@ -105,6 +105,10 @@ class Prediction(Base, TimestampMixin, SoftDeleteMixin):
     # Вклад в СИГНАЛ ЛАБОРАТОРИИ гипотезы (совместный, отдельно от личного). NULL — закрыт до колонки;
     # 0.0 — не участвует (нет лаборатории, лаборатории разные, автор не участник); число — внесённый вклад.
     lab_signal_contribution: Mapped[float | None] = mapped_column(nullable=True)
+    # Источник прогноза для калибровки: NULL — свой прогноз, "fork" — копия, сделанная через
+    # ветвление (`backend/docs/FORKING.md`). Копии прогнозов никогда не идут в калибровку;
+    # остаток PredictionCalibrationResidue для них не пишется.
+    calibration_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     __table_args__ = (
         Index("idx_predictions_created_at", sa_text("created_at DESC")),

@@ -54,7 +54,7 @@ HIDDEN_FIELDS: dict[str, dict[str, str]] = {
     "hypothesis": {"user_id": _P, "evidence_diversity_cache": _D, "diversity_computed_at": _D, "evidence_signal": _D,
                    "visibility": _S, "lab_id": _S, "is_onboarding": _S, "deleted_at": _NULL},
     "prediction": {"user_id": _P, "visibility": _S, "lab_id": _S, "reminder_sent": _S, "is_onboarding": _S, "deleted_at": _NULL,
-                   "signal_contribution": _D, "lab_signal_contribution": _D},
+                   "signal_contribution": _D, "lab_signal_contribution": _D, "calibration_source": _S},
     "worldview": {"user_id": _P, "visibility": _S, "lab_id": _S, "deleted_at": _NULL},
     "question": {"user_id": _P, "visibility": _S, "lab_id": _S, "deleted_at": _NULL},
     "task": {"user_id": _P, "visibility": _S, "lab_id": _S, "deleted_at": _NULL},
@@ -73,6 +73,7 @@ HIDDEN_FIELDS: dict[str, dict[str, str]] = {
 }
 
 HIDDEN_KINDS: dict[str, str] = {
+    "fork_item": "происхождение копии: люди и чужие записи — только участникам",
     "comment": "слова людей: автор, ответы, личные пометки — только участникам",
     "image": "файл и описание могут содержать личное; посторонним файлы не отдаются",
     "attachment": "то же, включая inline-текст кода и документов",
@@ -80,6 +81,8 @@ HIDDEN_KINDS: dict[str, str] = {
     "lab_member": "люди: состав лабы и роли — только участникам",
     "post": "слова людей: посты ленты — только участникам",
     "post_comment": "слова людей: комментарии к постам — только участникам",
+    "comment_image": "картинки из слов людей: файлы — только участникам",
+    "license": "кто и какие условия выдал: люди — только участникам",
 }
 
 

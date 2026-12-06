@@ -1,4 +1,5 @@
 "use client"
+import { EXTERNAL_REL } from "@/lib/external-link"
 import { useState, useEffect} from "react"
 import { useRouter } from "next/navigation"
 import { authApi } from "@/lib/api"
@@ -158,7 +159,7 @@ export default function LoginPage() {
         {googleAvailable !== null && (
           <p className="text-[10px] text-center mt-3" style={{ color: "rgba(242,239,233,0.3)" }}>
             {dt("Геоданные IP предоставлены")}{" "}
-            <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" className="hover:underline">
+            <a href="https://db-ip.com" target="_blank" rel={EXTERNAL_REL} className="hover:underline">
               DB-IP
             </a>
           </p>

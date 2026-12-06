@@ -649,6 +649,8 @@ async def delete_account(body: AccountDelete, user: User = Depends(get_current_u
 
     # (г) Комментарии — массовое удаление внутри той же транзакции
     # (защитно: каскад удалит их и при db.delete(user), но явно чистим).
+    from app.services.fork_comments import detach_archived_copies
+    await detach_archived_copies(db, user_id)   # архивные копии в чужих ветках остаются заглушками
     await db.execute(sa_delete(EntityComment).where(EntityComment.author_id == user_id))
     await db.execute(sa_delete(PostComment).where(PostComment.author_id == user_id))
 

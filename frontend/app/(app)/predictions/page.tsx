@@ -58,6 +58,7 @@ import { ConfirmPredictionModal, type ConfirmPredictionTarget } from "@/componen
 import { usePostCreateReflection } from "@/lib/use-post-create-reflection"
 import { ReflectionNudge } from "@/components/entities/reflection-nudge"
 import { ContradictionNudge } from "@/components/entities/contradiction-nudge"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { RichHtml } from "@/components/entities/rich-html"
 import { EditFactorsModal } from "@/components/entities/edit-factors-modal"
 import { EditFactorsButton } from "@/components/entities/edit-factors-button"
@@ -156,12 +157,14 @@ function DetailPanel({ p, accent, onEdit, onResolve, initialTab }: { p: any; acc
   ) : null
 
   return (
+    <>
     <EntityPage
       accent={accent}
       icon={<TrendingUp size={14} />}
       kicker={t("predictions.kicker")}
       dateStr={formatEntityStampFull(p.created_at ?? p.date_created, locale)}
       title={translatedTitle || stripHtml(translatedText ?? "")}
+      originBlock={<OriginBlock type="prediction" entityId={p.id} isOwner={owner} />}
       actions={
         <>
           {owner && onEdit && (
@@ -251,6 +254,7 @@ function DetailPanel({ p, accent, onEdit, onResolve, initialTab }: { p: any; acc
       {tab === "history" && <EntityHistoryTab entityType="prediction" entityId={p.id} isOwner={owner} />}
       {tab === "images" && <FilesTab entityType="prediction" entityId={p.id} isOwner={owner} />}
     </EntityPage>
+    </>
   )
 }
 

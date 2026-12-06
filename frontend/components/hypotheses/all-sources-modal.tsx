@@ -1,4 +1,5 @@
 "use client"
+import { EXTERNAL_REL } from "@/lib/external-link"
 import { askConfirmText } from "@/lib/confirm"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -173,7 +174,7 @@ function SourceRow({ src, hypId, onDeleted }: {
         </div>
 
         <div style={{ display: "flex", gap: 2, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
-          <a href={src.url} target="_blank" rel="noopener noreferrer"
+          <a href={src.url} target="_blank" rel={EXTERNAL_REL}
             style={{ padding: "4px 6px", color: "#96969d", display: "flex",
               borderRadius: 5, textDecoration: "none", transition: "color 0.12s" }}
             onMouseEnter={e => (e.currentTarget.style.color = "#4A90D9")}

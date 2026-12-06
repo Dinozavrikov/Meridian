@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 import { X } from "lucide-react"
 import { Button } from "./button"
+import { v2 } from "@/lib/theme"
 
 interface ModalProps {
   open: boolean
@@ -20,9 +21,13 @@ interface ModalProps {
   compact?: boolean
   /** Слой окна. По умолчанию z-50; диалоги, которые должны лечь поверх других окон (например, выбор «кому видно»), задают больше */
   zIndex?: number
+  /** оболочка в стиле Меридиана, как окно подтверждения */
+  meridian?: boolean
+  /** значок перед заголовком */
+  icon?: React.ReactNode
 }
 
-export function Modal({ open, onClose, title, children, className, size = "md", preventClose = false, compact = false, zIndex }: ModalProps) {
+export function Modal({ open, onClose, title, children, className, size = "md", preventClose = false, compact = false, zIndex, meridian = false, icon }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -56,11 +61,12 @@ export function Modal({ open, onClose, title, children, className, size = "md", 
           },
           className
         )}
-        style={{ animation: "_mp 0.22s cubic-bezier(0.34,1.56,0.64,1)" }}
+        style={{ animation: "_mp 0.22s cubic-bezier(0.34,1.56,0.64,1)", ...(meridian ? { background: v2.surf, borderColor: v2.bd2, borderRadius: 16 } : {}) }}
       >
         {title && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: compact ? "14px 20px" : "20px 32px", borderBottom: "1px solid #242424" }}>
-            <h2 className="text-base font-semibold text-[#e0e0e0]">{title}</h2>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: compact ? "14px 20px" : "20px 32px", borderBottom: "1px solid #242424", ...(meridian ? { padding: "18px 22px 0", borderBottom: "none", gap: 12 } : {}) }}>
+            {icon}
+            <h2 className="text-base font-semibold text-[#e0e0e0]" style={meridian ? { color: v2.t1, lineHeight: 1.35, flex: 1, minWidth: 0, overflowWrap: "anywhere" } : undefined}>{title}</h2>
             {!preventClose && (
               <Button variant="ghost" size="sm" onClick={onClose} className="p-1.5">
                 <X size={16} />
@@ -68,7 +74,7 @@ export function Modal({ open, onClose, title, children, className, size = "md", 
             )}
           </div>
         )}
-        <div style={{ overflowY: "auto", flex: 1, padding: compact ? "20px" : "32px" }}>{children}</div>
+        <div style={{ overflowY: "auto", flex: 1, padding: meridian ? "16px 22px 22px" : compact ? "20px" : "32px" }}>{children}</div>
       </div>
     </div>
     </>,

@@ -38,6 +38,7 @@ import { WorldviewTab } from "@/components/entities/worldview-tab"
 import { TasksTab } from "@/components/entities/tasks-tab"
 import { SourcesTab } from "@/components/hypotheses/sources-tab"
 import { FilesTab } from "@/components/entities/files-tab"
+import { OriginBlock } from "@/components/forks/OriginBlock"
 import { EntityHistoryTab, historyTabs } from "@/components/entities/entity-history-tab"
 import { EntityConversation } from "@/components/entities/entity-conversation"
 import { ListFilters } from "@/components/entities/list-filters"
@@ -161,13 +162,15 @@ export function QDetail({ q, onEdit, tab: rawTab, setTab, extraTabs, renderExtra
   })
 
   return (
-    <EntityPage
+    <>
+      <EntityPage
       accent={ACCENT}
       icon={<HelpCircle size={14} />}
       kicker={t("questions.kicker")}
       dateStr={dateStr}
       title={translatedTitle}
       tags={q.tags?.length > 0 ? q.tags.map((tg: string) => <span key={tg} style={tag(ACCENT)}>{tg}</span>) : undefined}
+      originBlock={<OriginBlock type="question" entityId={q.id} isOwner={owner} />}
       actions={
         <>
           {onEdit && (
@@ -269,6 +272,7 @@ export function QDetail({ q, onEdit, tab: rawTab, setTab, extraTabs, renderExtra
       {tab === "images" && <FilesTab entityType="question" entityId={q.id} isOwner={owner} />}
       {renderExtraTab && renderExtraTab(tab)}
     </EntityPage>
+    </>
   )
 }
 

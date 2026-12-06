@@ -1,5 +1,5 @@
 // Страница условий: единый список разделов и карточек. Тексты лежат в lib/i18n/strings.ts (termsPage.*).
-export const TERMS_REVISION = { version: "2.0", date: "2026-11-15" } as const
+export const TERMS_REVISION = { version: "2.1", date: "2026-12-06" } as const
 
 export const SECTIONS = ["summary", "account", "rules", "content", "service", "ending", "contact"] as const
 export type SectionId = (typeof SECTIONS)[number]
@@ -9,7 +9,7 @@ export const CARD_GROUPS = {
   summary: ["short", "records", "evolving", "tool"],
   account: ["email", "credentials", "notify"],
   rules: ["law", "access", "malware", "copying", "bots", "rights"],
-  content: ["own", "visibility", "copies", "responsibility", "export"],
+  content: ["own", "visibility", "license", "copies", "responsibility", "export"],
   service: ["asis", "changes", "advice", "backups", "ip"],
   ending: ["leave", "suspend", "changes"],
 } as const

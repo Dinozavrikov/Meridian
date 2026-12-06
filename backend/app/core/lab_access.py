@@ -433,6 +433,11 @@ def ensure_prediction_visibility_not_frozen(pred, new_visibility, new_lab_id) ->
     """У закрытого прогноза лаборатория и видимость заморожены: вклад в сигнал лаборатории считается по lab_id,
     вынос из лаборатории или смена видимости стерли бы его (track record не «улучшить»). Единая проверка для
     PUT /predictions/{id} и PUT /{type}/{id}/visibility."""
+    from app.services.calibration_source import FORK_SOURCE
+    # копия из ветки вне лаборатории не входит ни в сигнал, ни в калибровку: открыть ее можно, закрыть обратно нет
+    if (pred.calibration_source == FORK_SOURCE and pred.lab_id is None and new_lab_id is None
+            and new_visibility == "public"):
+        return  # копию можно только открыть
     if pred.status in CLOSED_PREDICTION_STATUSES and (new_lab_id != pred.lab_id or new_visibility != pred.visibility):
         raise HTTPException(400, "Нельзя менять лабораторию и видимость закрытого прогноза: его вклад уже учтен в сигнале лаборатории")
 

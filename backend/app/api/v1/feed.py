@@ -18,7 +18,7 @@ from app.core.lab_access import entity_visibility_filter
 from app.core.deps import get_current_user, get_current_user_optional
 from app.services.repost import ENTITY_MODELS, extract_content, build_entity, compose_repost_body, split_comment_content
 from app.core.lab_access import get_live, links_alive, parent_alive_subquery, get_entity_for_view, get_entity_for_read, resolve_lab_attachment
-from app.core.personal_notes import personal_comment_ids, comment_hidden_from
+from app.core.personal_notes import comment_hidden_from, hidden_comment_ids, is_foreign_archived, personal_comment_ids
 from app.services.events import emit_event
 from pydantic import BaseModel
 from typing import Optional
@@ -142,7 +142,7 @@ async def _enrich(items, entity_type: str, db: AsyncSession) -> list[FeedItem]:
     return result
 
 
-async def _attach_comment_counts(items: list[FeedItem], db: AsyncSession) -> None:
+async def _attach_comment_counts(items: list[FeedItem], db: AsyncSession, viewer_id: Optional[int] = None) -> None:
     """Число комментариев ОБСУЖДЕНИЯ: личные заметки владельца (app.core.personal_notes) не считаются."""
     by_type: dict[str, set[int]] = defaultdict(set)
     for i in items:
@@ -159,12 +159,20 @@ async def _attach_comment_counts(items: list[FeedItem], db: AsyncSession) -> Non
                 owners[(t, eid)] = uid
     conditions = [and_(EntityComment.entity_type == t, EntityComment.entity_id.in_(ids)) for t, ids in by_type.items()]
     grouped: dict[tuple[str, int], list[tuple]] = defaultdict(list)
-    for cid, t, eid, author_id, parent_id, stance in (await db.execute(
+    removed: set[int] = set()
+    for cid, t, eid, author_id, parent_id, stance, removed_at in (await db.execute(
         select(EntityComment.id, EntityComment.entity_type, EntityComment.entity_id,
-               EntityComment.author_id, EntityComment.parent_id, EntityComment.stance).where(or_(*conditions))
+               EntityComment.author_id, EntityComment.parent_id, EntityComment.stance,
+               EntityComment.removed_at).where(or_(*conditions))
     )).all():
         grouped[(t, eid)].append((cid, author_id, parent_id, stance))
-    counts = {k: len(v) - len(personal_comment_ids(v, owners.get(k))) for k, v in grouped.items()}
+        if removed_at is not None:
+            removed.add(cid)
+    counts = {}
+    for k, v in grouped.items():   # число равно тому, что видит зритель: архивные чужие копии есть только у владельца
+        own = viewer_id is not None and viewer_id == owners.get(k)
+        hidden = personal_comment_ids(v, owners.get(k)) if own else await hidden_comment_ids(db, v, owners.get(k))
+        counts[k] = len({r[0] for r in v} - removed - hidden)
     for item in items:
         item.comment_count = counts.get((item.type, item.entity_id), 0)
 
@@ -518,9 +526,9 @@ async def _attach_notes(db: AsyncSession, card_items: list[FeedItem], limit: int
         it.notes = notes.get(it.entity_id, [])
 
 
-async def _decorate(db: AsyncSession, card_items: list[FeedItem], notes_limit: int) -> None:
+async def _decorate(db: AsyncSession, card_items: list[FeedItem], notes_limit: int, viewer_id: Optional[int]) -> None:
     """Счётчик комментариев, репост, заметки наблюдений. Счётчиков связей нет: они считали и приватные связи владельца."""
-    await _attach_comment_counts(card_items, db)
+    await _attach_comment_counts(card_items, db, viewer_id)
     await _attach_repost_info(card_items, db)
     await _attach_notes(db, card_items, notes_limit)
 
@@ -668,7 +676,7 @@ async def _group_feed(db: AsyncSession, *, lab_id: Optional[int], is_member: boo
     items = await _items_from(db, objs)
     _mark_viewer_state(items.values(), edges, assignment_keys)
     await _decorate(db, [items[k] for g, _, _ in page_infos for k in (g.core, *g.members) if k in items],
-                    NOTES_PER_CARD)
+                    NOTES_PER_CARD, user_id)
     out = [o for g, _, tg in page_infos if (o := _group_out(g, tg, items,
         mine=(g.core in assigned_cores and g.size >= 2),
         has_auto_card=(g.core in assigned_cores and g.size >= 2 and g.core in auto_cores_with_members),
@@ -871,7 +879,7 @@ async def repost_comment_entity(body: RepostCommentIn, user: User = Depends(get_
         raise HTTPException(400, "Для прогноза нужна дата проверки")
 
     source_comment = await db.get(EntityComment, body.comment_id)
-    if not source_comment:
+    if not source_comment or source_comment.removed_at is not None:
         raise HTTPException(404, "Комментарий не найден")
 
     # комментарий существует только в контексте обсуждения своей сущности —
@@ -887,7 +895,8 @@ async def repost_comment_entity(body: RepostCommentIn, user: User = Depends(get_
         # родителя нет или он недоступен, поэтому parent здесь не None.
         if parent.visibility != "public":
             raise HTTPException(404, "Комментарий не найден")
-        if await comment_hidden_from(db, source_comment, parent.user_id, user.id):
+        # чужие слова из архивной копии дальше не уносит даже владелец ветки
+        if await comment_hidden_from(db, source_comment, parent.user_id, user.id) or await is_foreign_archived(db, source_comment, parent.user_id):
             raise HTTPException(404, "Комментарий не найден")
 
     target_visibility = await resolve_lab_attachment(
@@ -1020,7 +1029,7 @@ async def feed_group_of_entity(entity_type: str, entity_id: int,
     items = await _items_from(db, objs, full={core})
     assignment_keys_page = await _assignment_keys(db, user.id if user else None)
     _mark_viewer_state(items.values(), edges, assignment_keys_page)
-    await _decorate(db, [items[k] for k in keys], 50)
+    await _decorate(db, [items[k] for k in keys], 50, user.id if user else None)
     assigned_cores_page = set(assignment_keys_page)
     return _group_out(g, set().union(*(tags_of.get(k, set()) for k in keys)), items,
         mine=(g.core in assigned_cores_page and g.size >= 2), has_auto_card=False)
