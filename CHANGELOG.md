@@ -8,6 +8,24 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-07
+
+### Added
+
+- Branching of a record. A hypothesis or a worldview record can be forked into your own copy together with its surroundings (linked observations, predictions, questions, tasks, comments and attachments). The copy is built in the background by a separate worker, remembers where it came from (an origin block on every record page), and can be published when you decide.
+- A foreign prediction that was already closed arrives closed, with its result shown as inherited; it adds nothing to the signal of the copy and does not enter your calibration.
+- A warning about the CC BY-SA license appears wherever you can make a record public: visibility pickers, the hypothesis form, the task form and forms locked to a public laboratory.
+
+### Changed
+
+- Public now always means CC BY-SA. There is no choice of terms any more: to keep a record from being reused, keep it private. A migration grants the license to all existing public records, and the per-user default terms setting is removed. The terms page is updated (revision 2.1).
+- Every link to an external site, including links written by users, now carries `rel="nofollow noopener noreferrer"` and passes no ranking weight.
+- Documentation, features map, roadmap and README describe branching and the new terms.
+
+### Security
+
+- Updated dompurify to 3.5.1 (Dependabot alert).
+
 ## [0.24.4] - 2026-12-02
 
 ### Security
