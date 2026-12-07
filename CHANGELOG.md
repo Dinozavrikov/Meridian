@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-08
+
 ### Added
 
 - Branching of a laboratory. A public laboratory, or your own closed one, can be forked into a new closed laboratory where you are the only member: all of it, or only the part reachable from its goal to a depth you pick. Records, links and the results you may read are copied; other authors' closed material is left behind and the dialog says how much before you start. Deleting a branch removes the copies, and the new laboratory with them when nobody else has joined it.
