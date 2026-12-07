@@ -8,6 +8,12 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-07
+
+### Security
+
+- Updated minimatch, a dependency of the development tooling, to a patched version (Dependabot alert). The running application is unaffected.
+
 ## [0.25.0] - 2026-12-07
 
 ### Added
