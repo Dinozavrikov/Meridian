@@ -12,6 +12,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fork_hash import row_hash
 from app.core.entity_registry import ENTITY_MODELS
 from app.core.personal_notes import hidden_comment_ids
 from app.core.prediction_status import CLOSED_PREDICTION_STATUSES
@@ -138,6 +139,10 @@ async def copy_records(
     fork: Fork,
     user: User,
     sources: list[tuple[str, int]],
+    *,
+    lab_id: int | None = None,
+    visibility: str = "private",
+    source_docs: dict[int, int] | None = None,
 ) -> dict[tuple[str, int], int]:
     """Copy records for `user`; return {(type, source_id): copy_id}.
 
@@ -161,8 +166,8 @@ async def copy_records(
         etype, eid = key
         over = {
             "user_id": user.id,
-            "lab_id": None,
-            "visibility": "private",
+            "lab_id": lab_id,
+            "visibility": visibility,
             "deleted_at": None,
             "slug": await unique_slug_for(db, type(row), getattr(row, TITLE_FIELD[etype])),
         }
@@ -208,6 +213,7 @@ async def copy_records(
             origin_author_id=origin,
             inherited=inherited,
             source_terms=taken_terms,
+            source_row_hash=row_hash(row),
         )
         db.add(items[key])
 
@@ -229,6 +235,8 @@ async def copy_records(
                 if model is SourceDocument:
                     sources.append((child.id, made))
         await db.flush()
+        if source_docs is not None:  # старый id источника -> id копии: нужно ссылкам результатов
+            source_docs.update({old: made.id for old, made in sources})
         above = await parent_item(db, etype, eid)
         before = set((above.inherited or {}).get("sources", [])) if above else set()
         taken = [m.id for old, m in sources if row.user_id != user.id or old in before]

@@ -2,12 +2,15 @@
 import { labKeys, invalidateLabMembership } from "@/lib/lab-queries"
 import { useState, type CSSProperties } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { ForkDialog } from "@/components/forks/ForkDialog"
+import { OriginBlock } from "@/components/forks/OriginBlock"
+import { useStore } from "@/lib/store"
 import { useParams, useRouter } from "next/navigation"
 import { Header } from "@/components/layout/header"
 import { PageShell, PageContent } from "@/components/layout/page-shell"
 import { api, taskApi, questionApi, hypApi } from "@/lib/api"
 import { useTranslatedEntityQuery, useTranslatedListQuery } from "@/lib/i18n/use-translated-query"
-import { FlaskConical, Globe, Lock, LogIn, LogOut, Check, X as XIcon, ArrowLeft } from "lucide-react"
+import { FlaskConical, Globe, Lock, LogIn, LogOut, Check, X as XIcon, ArrowLeft, GitBranch } from "lucide-react"
 import Link from "next/link"
 import { v2, typeColor, tag, theme } from "@/lib/theme"
 import { DEFAULT_SCALES } from "@/lib/scales"
@@ -36,6 +39,8 @@ export default function LabPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const qc = useQueryClient()
+  const forkUser = useStore(st => st.user)
+  const [forkOpen, setForkOpen] = useState(false)
   const [activeTab, setActiveTab] = useState("overview")
   const [includeOpened, setIncludeOpened] = useState(false)
   const [focusedHypId, setFocusedHypId] = useState<number | null>(null)
@@ -230,6 +235,12 @@ export default function LabPage() {
               <LogOut size={13} /> {t("labsPage.leaveButton")}
             </button>
           )}
+          {forkUser && (lab.is_public || isOwner_) && (
+            <button onClick={() => setForkOpen(true)}
+              style={{ ...btnBase, background: `${theme.accent}14`, color: theme.accent, border: `1px solid ${theme.accent}28` }}>
+              <GitBranch size={13} /> {t("actions.fork")}
+            </button>
+          )}
           {!isMember && showJoinForm && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
               <input value={joinMsg} onChange={e => setJoinMsg(e.target.value)}
@@ -242,6 +253,12 @@ export default function LabPage() {
             </div>
           )}
         </div>
+
+        <div style={{ width: "100%", marginBottom: 16 }}>
+          <OriginBlock type="lab" entityId={lab.id} isOwner={isOwner_} />
+        </div>
+        <ForkDialog entityType="lab" entityId={lab.id} sourceTitle={lab.name} open={forkOpen} onClose={() => setForkOpen(false)}
+          labGoal={lab.goal_type && lab.goal_id ? { type: lab.goal_type, id: lab.goal_id } : null} />
 
         <div className="w-full flex flex-col md:flex-row gap-5">
           {goalEntity && (

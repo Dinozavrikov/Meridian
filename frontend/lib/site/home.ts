@@ -36,6 +36,7 @@ export const EXAMPLE = { level: 2, confidence: 70 } as const
 export const SECTION_KEYS = {
   sandbox: { title: "sitePage.home.sandbox.title", lead: "sitePage.home.sandbox.lead" },
   steps: { title: "sitePage.home.steps.title", lead: "sitePage.home.steps.lead" },
+  fork: { title: "sitePage.home.fork.title", lead: "sitePage.home.fork.lead" },
   computes: { title: "sitePage.home.computes.title", lead: "sitePage.home.computes.lead" },
   records: { title: "sitePage.home.records.title", lead: "sitePage.home.records.lead" },
   audience: { title: "sitePage.home.audience.title", lead: "sitePage.home.audience.lead" },
@@ -50,6 +51,22 @@ export const STEP_TYPE: Record<StepId, string> = {
   observe: "observation", hypothesize: "hypothesis", predict: "prediction", close: "prediction",
 }
 export const stepKeys = (id: StepId) => ({ title: `sitePage.home.step.${id}.title`, text: `sitePage.home.step.${id}.text` })
+
+/** Два придуманных примера ветвления: чужая проверка как отправная точка и своя проверка с нуля. */
+export const FORK_EXAMPLE_IDS = ["personal", "work"] as const
+export type ForkExampleId = (typeof FORK_EXAMPLE_IDS)[number]
+export const FORK_KEYS = {
+  aria: "sitePage.home.fork.aria",
+  badge: "sitePage.home.fork.badge",
+  authorLabel: "sitePage.home.fork.authorLabel",
+  youLabel: "sitePage.home.fork.youLabel",
+  copyStep: "sitePage.home.fork.copyStep",
+  footer: "sitePage.home.fork.footer",
+} as const
+const FORK_EXAMPLE_FIELDS = ["tab", "idea", "forecast", "result", "yourIdea", "yourForecast", "gain"] as const
+export type ForkExampleField = (typeof FORK_EXAMPLE_FIELDS)[number]
+export const forkExampleKeys = (id: ForkExampleId) =>
+  Object.fromEntries(FORK_EXAMPLE_FIELDS.map(f => [f, `sitePage.home.fork.${id}.${f}`])) as Record<ForkExampleField, string>
 
 export const COMPUTE_IDS = ["maturity", "independence", "blind", "calibration", "contradictions", "patterns"] as const
 export type ComputeId = (typeof COMPUTE_IDS)[number]
@@ -102,6 +119,8 @@ export const DATA_KEYS: string[] = [
   ...Object.values(RECORDS_KEYS),
   ...Object.values(AUDIENCE_KEYS),
   ...Object.values(FINAL_KEYS),
+  ...Object.values(FORK_KEYS),
+  ...FORK_EXAMPLE_IDS.flatMap(id => Object.values(forkExampleKeys(id))),
   ...SANDBOX_DATA_KEYS,
   ...Object.values(SECTION_KEYS).flatMap(k => [k.title, k.lead]),
   ...STEP_IDS.flatMap(id => Object.values(stepKeys(id))),

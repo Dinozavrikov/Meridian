@@ -7,7 +7,7 @@ import { forksApi, Fork } from "@/lib/api"
 import { useT } from "@/lib/i18n/useT"
 import { isFinalForkState, forkProgress, forkListQueryKey } from "@/lib/forks"
 import { useQueryClient } from "@tanstack/react-query"
-import { safeEntityHref } from "@/lib/entity-routes"
+import { forkRootHref } from "@/lib/forks"
 import { Button } from "@/components/ui/button"
 import { PercentBar } from "@/components/ui/percent-bar"
 import { RefreshCw, Link as LinkIcon, X, CheckCircle, AlertCircle, Clock } from "lucide-react"
@@ -93,7 +93,7 @@ export default function ForkPage() {
   }
 
   const progress = forkProgress(fork)
-  const rootLink = fork.root_type && fork.root_id ? safeEntityHref(fork.root_type, fork.root_id) : null
+  const rootLink = fork.root_type && fork.root_id ? forkRootHref(fork.root_type, fork.root_id) : null
 
   return (
     <PageShell>

@@ -83,19 +83,21 @@ async def _candidates(db: AsyncSession, node: Node, row) -> set[Node]:
     return {n for n in found if n[0] in ENTITY_MODELS and n != node}
 
 
-async def neighbors(db: AsyncSession, user, node: Node) -> list[Node]:
+async def neighbors(db: AsyncSession, user, node: Node, lab_id: int | None = None) -> list[Node]:
     """Direct neighbours of `node` that `user` may fork, in a stable order."""
     row = await load_forkable(db, user.id, node[0], node[1])
     if row is None:
         return []
     out: list[Node] = []
     for etype, eid in sorted(await _candidates(db, node, row)):
-        if await load_forkable(db, user.id, etype, eid) is not None:
+        cand = await load_forkable(db, user.id, etype, eid)
+        if cand is not None and (lab_id is None or cand.lab_id == lab_id):
             out.append((etype, eid))
     return out
 
 
-async def _bfs(db, user, root: Node, targets: set[Node], node_cap: int, everything: bool = False):
+async def _bfs(db, user, root: Node, targets: set[Node], node_cap: int, everything: bool = False,
+               lab_id: int | None = None):
     dist = {root: 0}
     parent: dict[Node, Node] = {}
     queue = deque([root])
@@ -106,7 +108,7 @@ async def _bfs(db, user, root: Node, targets: set[Node], node_cap: int, everythi
             break
         cur = queue.popleft()
         first = False
-        for n in await neighbors(db, user, cur):
+        for n in await neighbors(db, user, cur, lab_id):
             if n not in dist:
                 dist[n] = dist[cur] + 1
                 parent[n] = cur
@@ -118,13 +120,13 @@ async def _bfs(db, user, root: Node, targets: set[Node], node_cap: int, everythi
 
 
 async def build_manifest(db: AsyncSession, user, root, extra=(), max_items: int | None = None,
-                         everything: bool = False) -> dict:
+                         everything: bool = False, lab_id: int | None = None) -> dict:
     """The records a fork copies: root, its direct neighbours, and picked far records with paths.
     With `everything`, all records reachable from the root."""
     root = (root[0], int(root[1]))
     wanted = [(t, int(i)) for t, i in extra]
     await _require(db, user, root)
-    dist, parent = await _bfs(db, user, root, set(wanted), FORK_MAX_GRAPH_NODES, everything)
+    dist, parent = await _bfs(db, user, root, set(wanted), FORK_MAX_GRAPH_NODES, everything, lab_id)
     chosen = set(dist) if everything else {root} | {n for n, d in dist.items() if d == 1}
     for target in wanted:
         if target not in dist:
@@ -147,11 +149,11 @@ def manifest_sources(manifest: dict) -> list[Node]:
     return [(i["type"], i["id"]) for i in manifest["items"]]
 
 
-async def preview_neighbors(db: AsyncSession, user, node: Node) -> list[dict]:
+async def preview_neighbors(db: AsyncSession, user, node: Node, lab_id: int | None = None) -> list[dict]:
     """Next level for the picker: neighbours of `node` with their titles."""
     await _require(db, user, node)
     out = []
-    for etype, eid in await neighbors(db, user, node):
+    for etype, eid in await neighbors(db, user, node, lab_id):
         row = await load_forkable(db, user.id, etype, eid)
         out.append({"type": etype, "id": eid, "title": getattr(row, TITLE_FIELD[etype])})
     return out

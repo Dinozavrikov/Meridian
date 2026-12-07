@@ -291,6 +291,8 @@ export interface ForkEstimate {
   bytes: number
   max_bytes: number
   fits: boolean
+  closed_by_others?: number
+  results?: number
 }
 
 export type ForkState = "copying" | "ready" | "failed" | "cancelled" | "deleted"
@@ -328,17 +330,20 @@ export interface ForkCreateIn {
   id: number
   token: string
   extra: ForkNode[]
+  everything?: boolean
+  scope?: "all" | "chosen"
+  name?: string
 }
 
 export const forksApi = {
-  estimate: (body: { type: string; id: number; extra: ForkNode[] }) =>
+  estimate: (body: { type: string; id: number; extra: ForkNode[]; everything?: boolean; scope?: "all" | "chosen" }) =>
     api.post<ForkEstimate>("/api/v1/forks/estimate", body).then(r => r.data),
   origin: (type: string, id: number) =>
     api.get<ForkOrigin | null>(`/api/v1/forks/origin/${encodeURIComponent(type)}/${id}`).then(r => r.data),
   delete: (id: number) =>
-    api.delete<{ state: string; deleted: number; skipped: number }>(`/api/v1/forks/${id}`).then(r => r.data),
-  preview: (type: string, id: number) =>
-    api.get<ForkPreviewItem[]>(`/api/v1/forks/preview?type=${encodeURIComponent(type)}&id=${id}`).then(r => r.data),
+    api.delete<{ state: string; deleted: number; skipped: number; lab?: "deleted" | "kept" | "missing" }>(`/api/v1/forks/${id}`).then(r => r.data),
+  preview: (type: string, id: number, labId?: number) =>
+    api.get<ForkPreviewItem[]>(`/api/v1/forks/preview?type=${encodeURIComponent(type)}&id=${id}${labId === undefined ? "" : `&lab_id=${labId}`}`).then(r => r.data),
   create: (body: ForkCreateIn) =>
     api.post<Fork>("/api/v1/forks", body).then(r => r.data),
   get: (id: number) => api.get<Fork>(`/api/v1/forks/${id}`).then(r => r.data),

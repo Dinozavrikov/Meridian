@@ -108,7 +108,7 @@ export const EDGES: readonly MapEdge[] = [
   e("community", "calibration", "labs"), e("community", "stages", "labs"),
   e("community", "translation", "feed"), e("community", "translation", "discussion"), e("community", "discussion", "feed"),
   e("community", "labs", "observation"), e("community", "labs", "hypothesis"), e("community", "labs", "prediction"), e("community", "labs", "snapshots"),
-  e("community", "hypothesis", "branches"), e("community", "worldview", "branches"),
+  e("community", "hypothesis", "branches"), e("community", "worldview", "branches"), e("community", "labs", "branches"),
 ]
 
 export const SCOPES: readonly MapScope[] = (

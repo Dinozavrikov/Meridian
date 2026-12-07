@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -17,9 +17,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fork_lab import LabForkDenied, LabGoalMissing, build_lab_manifest
 from app.core.deps import get_current_user, get_current_user_optional
 from app.core.entity_registry import ENTITY_MODELS
 from app.core.lab_access import get_entity_for_read
+from app.core.entity_registry import STAGE_ENTITY_MODELS
+from app.models.social import LabMember
 from app.core.record_terms import TERMS
 from app.db.session import get_db
 from app.models.fork import Fork, ForkItem
@@ -59,6 +62,8 @@ class ForkIn(StrictIn):
     token: Annotated[str, StringConstraints(min_length=8, max_length=64)]
     extra: list[NodeIn] = Field(default_factory=list, max_length=FORK_MAX_ITEMS)
     everything: bool = False  # все связанное по всей цепочке
+    scope: Literal["all", "chosen"] = "all"  # только для лаборатории: вся или выбранная часть от цели
+    name: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None  # название новой лаборатории
 
 
 class ForkOut(BaseModel):
@@ -95,11 +100,12 @@ async def _own(db: AsyncSession, user: User, fork_id: int) -> Fork:
 async def preview_level(
     etype: str = Query(..., alias="type", max_length=32),
     id: int = Query(...),
+    lab_id: int | None = Query(None),  # только записи этой лаборатории (выбор части лаборатории)
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        return await preview_neighbors(db, user, (etype, id))
+        return await preview_neighbors(db, user, (etype, id), lab_id)
     except ForkSourceDenied:
         raise HTTPException(404, "Запись не найдена")
 
@@ -109,7 +115,28 @@ async def _person(db: AsyncSession, user_id: int | None) -> dict | None:
     return None if user is None else {"username": user.username, "display_name": user.display_name}
 
 
+async def _lab_for_origin(db: AsyncSession, lab_id: int, viewer_id: int | None) -> int:
+    """Лаборатория видна, если она публична или зритель в ней участник. Возвращает ее владельца."""
+    lab = await db.get(STAGE_ENTITY_MODELS["lab"], lab_id)
+    if lab is not None and not lab.is_public:
+        member = viewer_id is not None and (await db.execute(
+            select(LabMember.user_id).where(LabMember.lab_id == lab_id, LabMember.user_id == viewer_id)
+        )).first() is not None
+        if not member:
+            lab = None
+    if lab is None:
+        raise HTTPException(404, "Лаборатория не найдена")
+    return lab.owner_id
+
+
 async def _source_ref(db: AsyncSession, item: ForkItem, viewer_id: int | None) -> dict | None:
+    if item.source_type == "lab":
+        try:
+            await _lab_for_origin(db, item.source_id, viewer_id)
+        except HTTPException:
+            return None  # лаборатория зрителю не видна или удалена
+        lab = await db.get(STAGE_ENTITY_MODELS["lab"], item.source_id)
+        return {"type": "lab", "id": item.source_id, "title": lab.name}
     try:
         obj = await get_entity_for_read(db, ENTITY_MODELS[item.source_type], item.source_id, viewer_id)
     except HTTPException:
@@ -126,11 +153,14 @@ async def record_origin(
 ):
     """Происхождение записи для ее страницы; null, если запись не копия. Авторы видны всем, кому видна
     копия (условия требуют указывать автора), ссылка на источник — только тому, кому виден источник."""
-    model = ENTITY_MODELS.get(entity_type)
-    if model is None:
-        raise HTTPException(404, "Не найдено")
     viewer_id = user.id if user else None
-    obj = await get_entity_for_read(db, model, entity_id, viewer_id)
+    if entity_type == "lab":
+        owner_id = await _lab_for_origin(db, entity_id, viewer_id)
+    else:
+        model = ENTITY_MODELS.get(entity_type)
+        if model is None:
+            raise HTTPException(404, "Не найдено")
+        owner_id = (await get_entity_for_read(db, model, entity_id, viewer_id)).user_id
     item = await parent_item(db, entity_type, entity_id)
     if item is None:
         return None
@@ -139,8 +169,8 @@ async def record_origin(
     level = None if closed or not theirs else {k: theirs.get(k) for k in ("status", "maturity", "history")}
     return {
         "forked_at": item.created_at,
-        "fork_id": item.fork_id if viewer_id == obj.user_id else None,
-        "from_own": item.origin_author_id == obj.user_id,
+        "fork_id": item.fork_id if viewer_id == owner_id else None,
+        "from_own": item.origin_author_id == owner_id,
         "author": await _person(db, item.origin_author_id),
         "source_author": await _person(db, item.source_author_id),
         "source": await _source_ref(db, item, viewer_id),
@@ -152,11 +182,18 @@ async def record_origin(
 
 
 async def _manifest(db: AsyncSession, user: User, etype: str, eid: int, extra: list[NodeIn],
-                    everything: bool = False) -> dict:
+                    everything: bool = False, scope: str = "all", name: str | None = None) -> dict:
     if etype in ENTITY_MODELS and etype not in FORK_ROOT_TYPES:
         raise HTTPException(400, detail={"code": "root_type"})
     try:
+        if etype == "lab":
+            return await build_lab_manifest(db, user, eid, scope=scope, name=name,
+                                            extra=[(n.type, n.id) for n in extra], everything=everything)
         return await build_manifest(db, user, (etype, eid), [(n.type, n.id) for n in extra], everything=everything)
+    except LabForkDenied:
+        raise HTTPException(404, "Лаборатория не найдена")
+    except LabGoalMissing:
+        raise HTTPException(400, detail={"code": "lab_goal"})
     except ForkSourceDenied:
         raise HTTPException(404, "Запись не найдена")
     except ForkUnreachable:
@@ -170,13 +207,14 @@ class EstimateIn(StrictIn):
     id: int
     extra: list[NodeIn] = Field(default_factory=list, max_length=FORK_MAX_ITEMS)
     everything: bool = False  # все связанное по всей цепочке
+    scope: Literal["all", "chosen"] = "all"  # только для лаборатории
 
 
 @router.post("/estimate")
 async def estimate_fork(body: EstimateIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Что скопируется, до запуска. Ничего не пишет; при запуске лимиты проверяются заново."""
     try:
-        manifest = await _manifest(db, user, body.type, body.id, body.extra, body.everything)
+        manifest = await _manifest(db, user, body.type, body.id, body.extra, body.everything, body.scope)
     except HTTPException as e:
         over = e.__cause__
         if not isinstance(over, ForkTooLarge):
@@ -187,7 +225,9 @@ async def estimate_fork(body: EstimateIn, user: User = Depends(get_current_user)
     idmap = await planned_idmap(db, user.id, manifest_sources(manifest))
     count, size = await planned_size(db, idmap)
     return {"records": len(manifest["items"]), "max_records": FORK_MAX_ITEMS,
-            "files": count, "bytes": size, "max_bytes": FORK_MAX_BYTES, "fits": size <= FORK_MAX_BYTES}
+            "files": count, "bytes": size, "max_bytes": FORK_MAX_BYTES, "fits": size <= FORK_MAX_BYTES,
+            "closed_by_others": manifest.get("closed_by_others", 0),
+            "results": len(manifest.get("results", []))}
 
 
 class PublishItemIn(StrictIn):
@@ -239,6 +279,8 @@ async def get_fork(fork_id: int, user: User = Depends(get_current_user), db: Asy
 
 @router.post("", response_model=ForkOut, status_code=202)
 async def create_fork(body: ForkIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if body.type != "lab" and (body.name is not None or body.scope != "all"):
+        raise HTTPException(400, detail={"code": "lab_only"})
     existing = await _by_token(db, user.id, body.token)
     if existing is not None:
         if (existing.source_type, existing.source_id) != (body.type, body.id):
@@ -252,7 +294,7 @@ async def create_fork(body: ForkIn, user: User = Depends(get_current_user), db: 
     if recent >= FORK_MAX_PER_HOUR:
         raise HTTPException(429, "Слишком много ветвлений за последний час. Попробуйте чуть позже.")
 
-    manifest = await _manifest(db, user, body.type, body.id, body.extra, body.everything)
+    manifest = await _manifest(db, user, body.type, body.id, body.extra, body.everything, body.scope, body.name)
 
     fork = Fork(
         user_id=user.id,
@@ -299,4 +341,7 @@ async def delete_fork_route(fork_id: int, user: User = Depends(get_current_user)
         res = await delete_fork(db, user, fork)
     except ForkNotDeletable:
         raise HTTPException(409, "Удалять можно только готовую ветку; копирующуюся сначала отмените")
-    return {"state": "deleted", "deleted": res.deleted, "skipped": res.skipped}
+    out = {"state": "deleted", "deleted": res.deleted, "skipped": res.skipped}
+    if res.lab is not None:  # только у ветки лаборатории: у ветки записи ответ прежний
+        out["lab"] = res.lab
+    return out

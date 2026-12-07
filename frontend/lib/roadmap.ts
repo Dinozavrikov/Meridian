@@ -12,7 +12,7 @@ export const CURRENT: RoadmapEntry = { key: "audience", stage: "experiments" }
 /** Порядок важен: каждый следующий шаг опирается на предыдущий. Сроков нет намеренно. */
 export const NEXT_STEPS: readonly RoadmapEntry[] = [
   { key: "labManagement", stage: "prototype" },
-  { key: "fork", stage: "research" },
+  { key: "fork", stage: "prototype" },
   { key: "merge", stage: "question" },
 ]
 /** Видение. Строится на форке и слиянии, поэтому не может быть зрелее их (проверяет тест). */

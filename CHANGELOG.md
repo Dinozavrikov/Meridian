@@ -8,6 +8,18 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Added
+
+- Branching of a laboratory. A public laboratory, or your own closed one, can be forked into a new closed laboratory where you are the only member: all of it, or only the part reachable from its goal to a depth you pick. Records, links and the results you may read are copied; other authors' closed material is left behind and the dialog says how much before you start. Deleting a branch removes the copies, and the new laboratory with them when nobody else has joined it.
+- A branch remembers the exact state of what it was copied from (the fork point), the groundwork for noticing updates in the original and, later, merging.
+- A fork button and an origin plaque on the laboratory page.
+- A worked example of branching on the home page: someone else's closed forecast, even a failed one, becomes a starting point for your own check.
+
+### Changed
+
+- The fork dialog serves records and laboratories alike.
+- Documentation, features map, roadmap and README describe the branching of laboratories.
+
 ## [0.25.1] - 2026-12-07
 
 ### Security

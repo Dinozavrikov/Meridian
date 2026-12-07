@@ -60,6 +60,8 @@ class ForkItem(Base):
     source_terms:       Mapped[str | None] = mapped_column(String(32), nullable=True)
     source_object_key:  Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_commit_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # хеш содержимого источника в момент ветвления: точка отсчета для будущих уведомлений и слияния
+    source_row_hash:    Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at:         Mapped[datetime]   = mapped_column(DateTime(timezone=True), server_default=text("now()"))
 
     __table_args__ = (

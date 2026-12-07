@@ -11,22 +11,25 @@ import { useTypeRu } from "@/lib/i18n/useTypeRu"
 import { pluralKey } from "@/lib/i18n/ru-plural"
 import { useStore } from "@/lib/store"
 import { forksApi, type ForkEstimate, type Fork } from "@/lib/api"
-import { safeEntityHref } from "@/lib/entity-routes"
 import { formatBytes } from "@/lib/lab-checkpoints-api"
 import { v2 } from "@/lib/theme"
 import {
   createForkToken, ForkEstimator, forkCreateBody, forkCreateError, forkEstimateError, forkExceeded,
-  forkLaunchGate, forkNodeKey, forkProgress, forkRequestBody, forkToggle, watchFork,
+  forkLaunchGate, forkNodeKey, forkProgress, forkRequestBody, forkRootHref, forkToggle, watchFork,
   type ForkErrorInfo,
 } from "@/lib/forks"
 
 type Node = { type: string; id: number; title: string }
+type Scope = "all" | "chosen"
 const FIRST_SHOWN = 5
 
 interface Props {
+  /** Тип записи или "lab": для лаборатории окно спрашивает название и что копировать. */
   entityType: string
   entityId: number
   sourceTitle?: string
+  /** Цель лаборатории: от нее отсчитывается режим «только часть». Без цели этот режим недоступен. */
+  labGoal?: { type: string; id: number } | null
   open: boolean
   onClose: () => void
 }
@@ -38,10 +41,15 @@ export function ForkDialog(props: Props) {
   return <Session key={`${props.entityType}:${props.entityId}`} {...props} />
 }
 
+/** Без третьего аргумента, когда лаборатории нет: запрос записи остается прежним. */
+const previewOf = (type: string, id: number, labId?: number) =>
+  labId === undefined ? forksApi.preview(type, id) : forksApi.preview(type, id, labId)
+
 interface Pick {
   always: Set<string>
   selected: Set<string>
   everything: boolean
+  labId?: number
   toggle: (node: Node) => void
 }
 
@@ -60,7 +68,7 @@ function Row({ node, depth, path, pick }: { node: Node; depth: number; path: Set
     if (children) { setOpen(v => !v); return }
     setBusy(true); setFailed(false)
     try {
-      setChildren(await forksApi.preview(node.type, node.id))
+      setChildren(await previewOf(node.type, node.id, pick.labId))
       setOpen(true)
     } catch {
       setFailed(true)
@@ -100,11 +108,34 @@ function Act({ main, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { m
   return <button type="button" {...p} className={`cf-btn ${main ? "cf-ok" : "cf-cancel"}`} />
 }
 
-function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
+/** Один из двух способов скопировать лабораторию: карточка с пояснением, чтобы не гадать, что значит «часть». */
+function ScopeCard({ checked, disabled, onSelect, title, hint }: {
+  checked: boolean; disabled?: boolean; onSelect: () => void; title: string; hint: string
+}) {
+  return (
+    <label style={{
+      display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 10,
+      cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1,
+      background: checked ? `${v2.teal}12` : v2.surf2, border: `1px solid ${checked ? v2.teal : v2.bd}`,
+    }}>
+      <input type="radio" name="fork-scope" checked={checked} disabled={disabled} onChange={onSelect}
+        style={{ width: 16, height: 16, marginTop: 2, flexShrink: 0, accentColor: v2.teal }} />
+      <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: v2.t1 }}>{title}</span>
+        <span style={{ fontSize: 12, lineHeight: 1.45, color: v2.t3 }}>{hint}</span>
+      </span>
+    </label>
+  )
+}
+
+function Session({ entityType, entityId, sourceTitle, labGoal = null, onClose }: Props) {
   const t = useT()
   const typeRu = useTypeRu()
   const router = useRouter()
   const qc = useQueryClient()
+  const isLab = entityType === "lab"
+  const [scope, setScope] = useState<Scope>("all")
+  const [name, setName] = useState(sourceTitle ?? "")
   const [base, setBase] = useState<Node[] | null>(null)
   const [baseError, setBaseError] = useState<ForkErrorInfo | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -121,20 +152,28 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
   const token = useRef(createForkToken())
   const alive = useRef(true)
 
+  // Выбор соседей нужен записи и режиму «часть лаборатории»; «вся лаборатория» его не показывает.
+  const picking = !isLab || scope === "chosen"
+  const rootType = isLab ? labGoal?.type ?? null : entityType
+  const rootId = isLab ? labGoal?.id ?? null : entityId
+  const labId = isLab ? entityId : undefined
+
   useEffect(() => {
     alive.current = true
     return () => { alive.current = false }
   }, [])
 
   const loadBase = useCallback(async () => {
+    if (!picking || rootType === null || rootId === null) return
     setBaseError(null)
     try {
-      const items = await forksApi.preview(entityType, entityId)
+      const items = await previewOf(rootType, rootId, labId)
       if (alive.current) setBase(items)
     } catch (e) {
-      if (alive.current) setBaseError(forkEstimateError((e as { response?: { status: number } }).response?.status ?? 0))
+      const r = (e as { response?: { status: number; data?: { detail?: unknown } } }).response
+      if (alive.current) setBaseError(forkEstimateError(r?.status ?? 0, r?.data?.detail))
     }
-  }, [entityType, entityId])
+  }, [picking, rootType, rootId, labId])
 
   useEffect(() => { loadBase() }, [loadBase])
 
@@ -142,7 +181,8 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
     let on = true
     setEstimating(true)
     setEstimateError(null)
-    const body = { ...forkRequestBody(entityType, entityId, everything ? new Set<string>() : selected), everything }
+    const chosen = picking && !everything ? selected : new Set<string>()
+    const body = { ...forkRequestBody(entityType, entityId, chosen), everything: picking && everything, ...(isLab ? { scope } : {}) }
     estimator.request(body).then(result => {
       if (!on || result === "stale") return
       setEstimate(result)
@@ -151,15 +191,28 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
       if (!on) return
       setEstimate(null)
       setEstimating(false)
-      setEstimateError(forkEstimateError(e?.response?.status))
+      setEstimateError(forkEstimateError(e?.response?.status, e?.response?.data?.detail))
     })
     return () => { on = false; estimator.cancel() }
-  }, [entityType, entityId, selected, everything, attempt, estimator])
+  }, [entityType, entityId, selected, everything, scope, picking, isLab, attempt, estimator])
 
   const changed = () => { token.current = createForkToken(); setEstimating(true); setCreateError(null) }
+  const chooseScope = (next: Scope) => {
+    if (next === scope) return
+    changed()
+    setScope(next)
+    setSelected(new Set())
+    setEverything(false)
+    setBase(null)
+    setBaseError(null)
+    setShowAll(false)
+  }
   const pick: Pick = {
-    always: new Set([forkNodeKey({ type: entityType, id: entityId }), ...(base ?? []).map(forkNodeKey)]),
-    selected, everything,
+    always: new Set([
+      ...(rootType !== null && rootId !== null ? [forkNodeKey({ type: rootType, id: rootId })] : []),
+      ...(base ?? []).map(forkNodeKey),
+    ]),
+    selected, everything, labId,
     toggle: node => { changed(); setSelected(s => forkToggle(s, node)) },
   }
   const gate = forkLaunchGate(estimating, estimate)
@@ -168,7 +221,12 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
     if (creating || gate.disabled) return
     setCreating(true)
     setCreateError(null)
-    const body = { ...forkCreateBody(entityType, entityId, token.current, everything ? new Set<string>() : selected), everything }
+    const chosen = picking && !everything ? selected : new Set<string>()
+    const label = name.trim()
+    const body = {
+      ...forkCreateBody(entityType, entityId, token.current, chosen), everything: picking && everything,
+      ...(isLab ? { scope, ...(label ? { name: label } : {}) } : {}),
+    }
     let created: Fork
     try {
       created = await forksApi.create(body)
@@ -184,19 +242,26 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
   }
 
   const again = () => { token.current = createForkToken(); setFork(null); setAttempt(a => a + 1) }
-  const title = sourceTitle
-    ? t("forks.branchOf", { type: typeRu[entityType] ?? entityType, title: sourceTitle })
-    : t("forks.dialogTitle")
+  const title = isLab
+    ? (sourceTitle ? t("forks.labTitle", { title: sourceTitle }) : t("forks.dialogTitleLab"))
+    : sourceTitle
+      ? t("forks.branchOf", { type: typeRu[entityType] ?? entityType, title: sourceTitle })
+      : t("forks.dialogTitle")
   const records = (n: number) => t(pluralKey("forks.record", n), { n })
   const over = estimate && !estimate.fits ? forkExceeded(estimate) : null
+  const filesOf = (e: ForkEstimate) => e.files === 0 ? t("forks.filesNone")
+    : `${t(pluralKey("forks.file", e.files), { n: e.files })}, ${formatBytes(e.bytes)}`
+  const resultsN = estimate?.results ?? 0
+  const behind = estimate?.closed_by_others ?? 0
   const total = estimating ? t("forks.totalCounting")
     : !estimate ? null
     : over?.records ? t("forks.totalRecords", { records: records(estimate.records) })
-    : t("forks.total", {
+    : isLab && resultsN > 0 ? t("forks.totalLab", {
         records: records(estimate.records),
-        files: estimate.files === 0 ? t("forks.filesNone")
-          : `${t(pluralKey("forks.file", estimate.files), { n: estimate.files })}, ${formatBytes(estimate.bytes)}`,
+        results: t(pluralKey("forks.labResult", resultsN), { n: resultsN }),
+        files: filesOf(estimate),
       })
+    : t("forks.total", { records: records(estimate.records), files: filesOf(estimate) })
   const shown = showAll ? base ?? [] : (base ?? []).slice(0, FIRST_SHOWN)
   const hidden = (base?.length ?? 0) - shown.length
 
@@ -204,31 +269,57 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
   if (!fork) {
     body = (
       <>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: v2.t2, cursor: "pointer" }}>
-          <input type="checkbox" checked={everything} onChange={e => { changed(); setEverything(e.target.checked) }}
-            style={{ width: 16, height: 16, flexShrink: 0, accentColor: v2.teal }} />
-          {t("forks.everything")}
-        </label>
-        {baseError ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Problem>{t(baseError.key, baseError.vars)}</Problem>
-            <Act onClick={loadBase}>{t("forks.retry")}</Act>
-          </div>
-        ) : !base ? (
-          <div style={{ fontSize: 13, color: v2.t3 }}>{t("forks.loading")}</div>
-        ) : base.length === 0 ? (
-          <div style={{ fontSize: 13, color: v2.t3 }}>{t("forks.noExtraRecords")}</div>
-        ) : (
-          <div>
-            <div style={{ fontSize: 12, color: v2.t3, marginBottom: 4 }}>{t("forks.included", { records: records(base.length) })}</div>
-            <div data-testid="fork-list" style={{ maxHeight: "38vh", overflowY: "auto", background: v2.surf2, border: `1px solid ${v2.bd}`, borderRadius: 10, padding: "4px 8px" }}>
-              {shown.map(node => <Row key={forkNodeKey(node)} node={node} depth={0} path={new Set()} pick={pick} />)}
-              {hidden > 0 && <Act onClick={() => setShowAll(true)}>{t("forks.showMore", { n: hidden })}</Act>}
+        {isLab && (
+          <>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <span style={{ fontSize: 12, color: v2.t3 }}>{t("forks.labName")}</span>
+              <input value={name} maxLength={128}
+                onChange={e => { token.current = createForkToken(); setName(e.target.value) }}
+                style={{ background: v2.bg, border: `1px solid ${v2.bd2}`, color: v2.t1, borderRadius: 8, padding: "8px 12px", fontSize: 14 }} />
+            </label>
+            <div role="radiogroup" aria-label={t("forks.labScope")} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <ScopeCard checked={scope === "all"} onSelect={() => chooseScope("all")}
+                title={t("forks.scopeAll")} hint={t("forks.scopeAllHint")} />
+              <ScopeCard checked={scope === "chosen"} disabled={!labGoal} onSelect={() => chooseScope("chosen")}
+                title={t("forks.scopeChosen")} hint={labGoal ? t("forks.scopeChosenHint") : t("forks.scopeChosenNoGoal")} />
             </div>
-          </div>
+            <div style={{ fontSize: 12, lineHeight: 1.45, color: v2.t3 }}>{t("forks.labNote")}</div>
+          </>
+        )}
+        {picking && (
+          <>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: v2.t2, cursor: "pointer" }}>
+              <input type="checkbox" checked={everything} onChange={e => { changed(); setEverything(e.target.checked) }}
+                style={{ width: 16, height: 16, flexShrink: 0, accentColor: v2.teal }} />
+              {t("forks.everything")}
+            </label>
+            {baseError ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Problem>{t(baseError.key, baseError.vars)}</Problem>
+                <Act onClick={loadBase}>{t("forks.retry")}</Act>
+              </div>
+            ) : !base ? (
+              <div style={{ fontSize: 13, color: v2.t3 }}>{t("forks.loading")}</div>
+            ) : base.length === 0 ? (
+              <div style={{ fontSize: 13, color: v2.t3 }}>{t("forks.noExtraRecords")}</div>
+            ) : (
+              <div>
+                <div style={{ fontSize: 12, color: v2.t3, marginBottom: 4 }}>{t("forks.included", { records: records(base.length) })}</div>
+                <div data-testid="fork-list" style={{ maxHeight: "38vh", overflowY: "auto", background: v2.surf2, border: `1px solid ${v2.bd}`, borderRadius: 10, padding: "4px 8px" }}>
+                  {shown.map(node => <Row key={forkNodeKey(node)} node={node} depth={0} path={new Set()} pick={pick} />)}
+                  {hidden > 0 && <Act onClick={() => setShowAll(true)}>{t("forks.showMore", { n: hidden })}</Act>}
+                </div>
+              </div>
+            )}
+          </>
         )}
         <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: `1px solid ${v2.bd}`, paddingTop: 12 }}>
           {total && <div style={{ fontSize: 14, fontWeight: 600, color: v2.t1 }}>{total}</div>}
+          {!estimating && behind > 0 && (
+            <div style={{ fontSize: 12, lineHeight: 1.45, color: v2.t3 }}>
+              {t("forks.closedByOthers", { items: t(pluralKey("forks.item", behind), { n: behind }) })}
+            </div>
+          )}
           {over?.records && <Problem>{t("forks.overRecords", { max: over.records.max })}</Problem>}
           {over?.bytes && <Problem>{t("forks.overBytes", { max: formatBytes(over.bytes.max) })}</Problem>}
           {estimateError && (
@@ -262,12 +353,14 @@ function Session({ entityType, entityId, sourceTitle, onClose }: Props) {
   } else if (fork.state === "ready") {
     body = (
       <>
-        <div style={{ fontSize: 15, fontWeight: 600, color: v2.teal }}>{t("forks.done")}</div>
-        <div style={{ fontSize: 13, color: v2.t2 }}>{t("forks.doneDesc")}</div>
+        <div style={{ fontSize: 15, fontWeight: 600, color: v2.teal }}>{t(isLab ? "forks.labDone" : "forks.done")}</div>
+        <div style={{ fontSize: 13, color: v2.t2 }}>{t(isLab ? "forks.labDoneDesc" : "forks.doneDesc")}</div>
         <div className="cf-btns" style={{ marginTop: 4 }}>
           <Act onClick={onClose}>{t("forks.close")}</Act>
           {fork.root_type && fork.root_id && (
-            <Act main onClick={() => { router.push(safeEntityHref(fork.root_type!, fork.root_id!)); onClose() }}>{t("forks.openCopy")}</Act>
+            <Act main onClick={() => { router.push(forkRootHref(fork.root_type!, fork.root_id!)); onClose() }}>
+              {t(isLab ? "forks.openLab" : "forks.openCopy")}
+            </Act>
           )}
         </div>
       </>

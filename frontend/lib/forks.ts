@@ -4,6 +4,7 @@
 
 import { ForkCreateIn, ForkEstimate, ForkState, Fork } from "@/lib/api"
 import { pluralKey } from "@/lib/i18n/ru-plural"
+import { safeEntityHref } from "@/lib/entity-routes"
 
 const CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -68,7 +69,7 @@ export function forkSummary(estimate: ForkEstimate): {
 /** Человеческий текст ошибки создания ветки по коду HTTP. */
 export function forkCreateError(status: number, detail: unknown): ForkErrorInfo {
   switch (status) {
-    case 400: return { key: "forks.error400" }
+    case 400: return { key: (detail as { code?: string } | null)?.code === "lab_goal" ? "forks.errorLabGoal" : "forks.error400" }
     case 404: return { key: "forks.error404" }
     case 409: return { key: "forks.error409" }
     case 413: return { key: "forks.error413" }
@@ -78,9 +79,9 @@ export function forkCreateError(status: number, detail: unknown): ForkErrorInfo 
 }
 
 /** Человеческий текст ошибки оценки по коду HTTP. */
-export function forkEstimateError(status: number): ForkErrorInfo {
+export function forkEstimateError(status: number, detail?: unknown): ForkErrorInfo {
   switch (status) {
-    case 400: return { key: "forks.errorEstimate400" }
+    case 400: return { key: (detail as { code?: string } | null)?.code === "lab_goal" ? "forks.errorLabGoal" : "forks.errorEstimate400" }
     case 404: return { key: "forks.error404" }
     case 413: return { key: "forks.error413" }
     default: return { key: "forks.errorGeneric" }
@@ -128,9 +129,14 @@ export function forkExtra(selected: Set<string>): { type: string; id: number }[]
 }
 
 /** Тело запроса estimate/create: корень + выбранные дополнительные записи. */
-export interface ForkEstimateRequest { type: string; id: number; extra: { type: string; id: number }[]; everything?: boolean }
+export interface ForkEstimateRequest { type: string; id: number; extra: { type: string; id: number }[]; everything?: boolean; scope?: "all" | "chosen" }
 export function forkRequestBody(type: string, id: number, selected: Set<string>): ForkEstimateRequest {
   return { type, id, extra: forkExtra(selected) }
+}
+
+/** Куда вести к копии: лаборатория живет на своей странице, а не среди записей. */
+export function forkRootHref(type: string, id: number | string): string {
+  return type === "lab" ? `/labs/${id}` : safeEntityHref(type, id)
 }
 
 /** Ключ списка сущности на ее странице, чтобы обновить его после готовности ветки. */
@@ -143,7 +149,7 @@ export function forkListQueryKey(type: string): string[] | null {
 }
 
 /** Тело запроса создания ветки: корень + выбранные записи + токен идемпотентности. */
-export interface ForkCreateRequest { type: string; id: number; token: string; extra: { type: string; id: number }[]; everything?: boolean }
+export interface ForkCreateRequest { type: string; id: number; token: string; extra: { type: string; id: number }[]; everything?: boolean; scope?: "all" | "chosen"; name?: string }
 export function forkCreateBody(type: string, id: number, token: string, selected: Set<string>): ForkCreateRequest {
   return { type, id, token, extra: forkExtra(selected) }
 }
