@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-08
+
 ### Added
 
 - The account deletion screen tells you in advance what happens to branches other people made from your records, how many of your records are public and what becomes of your comments in other people's branches.
