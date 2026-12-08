@@ -97,3 +97,23 @@ async def test_the_deletion_screen_gets_honest_numbers(client):
     await _login(client, "fc-me")
     r = await client.get("/api/v1/auth/me/deletion-impact")
     assert r.json() == {"public_records": 0, "own_labs": 1, "branches_by_others": 0, "archived_comments": 0}
+
+
+@pytest.mark.asyncio
+async def test_a_fork_still_copying_when_its_owner_leaves_is_not_run_and_leaves_nothing(client):
+    async with AsyncSessionLocal() as db:
+        owner = await _mk_user(db, "fd-owner")
+        me = await _mk_user(db, "fd-me")
+        lab = await _lab(db, owner, public=True)
+        await _rec(db, Hypothesis, lab, owner)
+        await db.commit()
+        fid = (await _start(db, me, lab)).id  # queued, the worker has not taken it yet
+        me_id, orig_id = me.id, lab.id
+    await _login(client, "fd-me")
+    await _delete_me(client)
+    async with AsyncSessionLocal() as db:
+        assert await run_fork(db, fid) == "missing"  # the row went with the account, the worker does nothing
+        assert (await db.execute(select(Lab).where(Lab.owner_id == me_id))).scalars().all() == []
+        assert (await db.execute(select(Hypothesis).where(Hypothesis.user_id == me_id))).scalars().all() == []
+        assert (await db.execute(select(ForkItem).where(ForkItem.fork_id == fid))).scalars().all() == []
+        assert await db.get(Lab, orig_id) is not None  # the original is untouched
