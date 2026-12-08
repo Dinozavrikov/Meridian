@@ -19,6 +19,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.fork_lab import copy_lab
+from app.services.fork_mentions import remap_copied_mentions
 from app.db.redis import redis_client
 from app.models.fork import Fork, ForkItem
 from app.models.user import User
@@ -83,6 +84,7 @@ async def run_fork(db: AsyncSession, fork_id: int) -> str:
             idmap = await copy_lab(db, fork, user)
         else:
             idmap = await copy_records(db, fork, user, manifest_sources(fork.manifest))
+        await remap_copied_mentions(db, fork)
         _, total = await planned_size(db, idmap)
         if total > FORK_MAX_BYTES:
             raise ForkFilesTooLarge(total, FORK_MAX_BYTES)

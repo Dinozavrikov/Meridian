@@ -38,4 +38,7 @@ async def erase_lab(db, lab) -> None:
     from app.models.entities import Result
     await db.execute(sa_delete(ForkItem).where(
         ForkItem.entity_type == "result", ForkItem.entity_id.in_(select(Result.id).where(Result.lab_id == lab_id))))
+    # переводы результатов без FK: результаты уходят каскадом, а их переводы оставались сиротами
+    await db.execute(sa_delete(ContentTranslation).where(
+        ContentTranslation.entity_type == "result", ContentTranslation.entity_id.in_(select(Result.id).where(Result.lab_id == lab_id))))
     await db.delete(lab)

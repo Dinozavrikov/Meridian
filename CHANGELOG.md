@@ -8,6 +8,16 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Added
+
+- The account deletion screen tells you in advance what happens to branches other people made from your records, how many of your records are public and what becomes of your comments in other people's branches.
+
+### Fixed
+
+- Links to other records inside the text of a forked record or result now lead to the copies made in the same branch instead of back to the originals. Links to records that were not copied keep pointing to the original.
+- Deleting a laboratory now also erases the translations of its results, which used to stay behind.
+- Deleting an account now clears a laboratory exactly like deleting the laboratory does, so provenance rows and result translations no longer stay behind.
+
 ## [0.26.0] - 2026-12-08
 
 ### Added

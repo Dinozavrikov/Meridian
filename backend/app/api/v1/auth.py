@@ -527,6 +527,13 @@ async def revoke_session(session_id: int, user: User = Depends(get_current_user)
     await db.commit()
 
 
+@router.get("/me/deletion-impact")
+async def deletion_impact_route(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Числа для предупреждения на экране удаления аккаунта: что будет с содержимым и с чужими ветками."""
+    from app.services.account_impact import deletion_impact
+    return await deletion_impact(db, user.id)
+
+
 class AccountDelete(StrictIn):
     password: Short255
 
@@ -569,33 +576,13 @@ async def delete_account(body: AccountDelete, user: User = Depends(get_current_u
     if has_other_members:
         raise HTTPException(409, "Нельзя удалить аккаунт: вы владелец лаборатории с другими участниками. Передайте владение ею другому участнику или удалите лабораторию вручную, а затем повторите удаление аккаунта.")
 
-    # (а) Собственные лаборатории — повторить очистку delete_lab ДО удаления
+    # (а) Собственные лаборатории — очистить той же функцией erase_lab, что и delete_lab, ДО удаления
     # пользователя, иначе каскад Lab.owner_id (ondelete=CASCADE) удалит лабы
     # без фиксации visibility и оставит нелегальную комбинацию
     # visibility="lab" + lab_id=NULL (ACCESS_POLICY.md п.22).
+    from app.services.lab_delete import erase_lab
     for lab in (await db.execute(select(Lab).where(Lab.owner_id == user_id))).scalars().all():
-        lab_id = lab.id
-        for model in (Observation, Hypothesis, Prediction, Worldview, Question, ResearchTask):
-            await db.execute(
-                sa_update(model).where(model.lab_id == lab_id, model.visibility == "lab").values(visibility="private")
-            )
-        req_ids = (await db.execute(
-            select(LabJoinRequest.id).where(LabJoinRequest.lab_id == lab_id)
-        )).scalars().all()
-        await db.execute(
-            sa_delete(EntityStage).where(EntityStage.entity_type == "lab", EntityStage.entity_id == lab_id)
-        )
-        await db.execute(
-            sa_delete(ContentTranslation).where(ContentTranslation.entity_type == "lab", ContentTranslation.entity_id == lab_id)
-        )
-        if req_ids:
-            await db.execute(
-                sa_delete(ContentTranslation).where(
-                    ContentTranslation.entity_type == "lab_join_request",
-                    ContentTranslation.entity_id.in_(req_ids),
-                )
-            )
-        await db.delete(lab)
+        await erase_lab(db, lab)  # та же очистка, что при удалении лаборатории и ветки: копии не расходятся
 
     # (б) Участие — массовое удаление членств и разрешений, выданных этим
     # пользователем (лабы из пункта а уже ушли каскадом, это no-op).

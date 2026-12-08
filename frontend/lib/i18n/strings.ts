@@ -1448,6 +1448,11 @@ export const STRINGS: Record<string, string> = {
   "settings.danger.deleteError": "Не удалось удалить аккаунт",
   "settings.danger.deleting": "Удаление...",
   "settings.danger.deletePermanently": "Удалить навсегда",
+  "settings.danger.impact.title": "Что произойдет с вашим содержимым",
+  "settings.danger.impact.own": "Будут удалены все ваши записи, лаборатории и ветки.",
+  "settings.danger.impact.ownPublic": "Из них публичных записей: {records}.",
+  "settings.danger.impact.branches": "Веток, которые другие люди сделали из ваших записей: {n}. Они останутся у своих владельцев, а ваше имя в них исчезнет.",
+  "settings.danger.impact.comments": "Ваши комментарии в чужих ветках станут пустыми заглушками: {n}. Ответы под ними сохранятся.",
 
   "page.trash.title": "Корзина",
   "nav.trash": "Корзина",

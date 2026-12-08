@@ -1,5 +1,5 @@
 "use client"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useStore } from "@/lib/store"
 import { authApi } from "@/lib/api"
@@ -22,6 +22,16 @@ export default function DangerZonePage() {
   const [loading, setLoading] = useState(false)
   const router = useRouter()
   const { setUser } = useStore()
+  const [impact, setImpact] = useState<Awaited<ReturnType<typeof authApi.deletionImpact>> | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    // Предупреждение необязательное: если числа не пришли, удалить аккаунт все равно можно.
+    ;(async () => {
+      try { const d = await authApi.deletionImpact(); if (alive) setImpact(d) } catch { /* без блока */ }
+    })()
+    return () => { alive = false }
+  }, [open])
 
   const confirmDelete = async () => {
     setLoading(true)
@@ -53,6 +63,21 @@ export default function DangerZonePage() {
           <p style={{ fontSize: 13, color: v2.t2, margin: 0 }}>
             {t("settings.danger.confirmBody")}
           </p>
+          {impact && (
+            <div data-testid="delete-impact" style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 10, background: v2.surf2, border: `1px solid ${v2.bd}` }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: v2.t1 }}>{t("settings.danger.impact.title")}</div>
+              <div style={{ fontSize: 12, lineHeight: 1.55, color: v2.t2 }}>
+                {t("settings.danger.impact.own")}
+                {impact.public_records > 0 && <> {t("settings.danger.impact.ownPublic", { records: impact.public_records })}</>}
+              </div>
+              {impact.branches_by_others > 0 && (
+                <div style={{ fontSize: 12, lineHeight: 1.55, color: v2.t2 }}>{t("settings.danger.impact.branches", { n: impact.branches_by_others })}</div>
+              )}
+              {impact.archived_comments > 0 && (
+                <div style={{ fontSize: 12, lineHeight: 1.55, color: v2.t2 }}>{t("settings.danger.impact.comments", { n: impact.archived_comments })}</div>
+              )}
+            </div>
+          )}
           <p style={{ fontSize: 12, color: v2.t3, lineHeight: 1.6, margin: 0 }}>
             {t("settings.danger.snapshotsNote")}
           </p>
