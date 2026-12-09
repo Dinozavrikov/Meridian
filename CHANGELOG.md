@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-09
+
 ### Changed
 
 - Fork worker: keeps a heartbeat while it copies and copies up to two branches at once, so a long copy is no longer taken for a dead one and a big branch no longer blocks the others.
