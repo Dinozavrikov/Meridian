@@ -360,3 +360,10 @@ Backups: `scripts/backup/` with age-encryption. You supply your own age public k
 - Update §10 on new tradeoffs.
 - Update §11 on new limitations.
 - Do not duplicate companion docs.
+
+## Technical debt after v0.28.0
+
+- Forms unification: the create and edit forms of the six record types differ, so a new notice has to be added in several places. One shared form shape removes that.
+- Orphan comment-image cleanup: files in `uploads/comments` stay after their comments or branches are deleted. A periodic cleaner should remove the unreferenced ones.
+- External anchor for snapshots: snapshot hashes live only on our server. Publish them periodically outside it (with a timestamp) so a snapshot works as evidence.
+- Move `_check_entity_access` and `_entity_display_title` from the API layer into services: notifications and merge import them from a router module, which breaks the layering.
