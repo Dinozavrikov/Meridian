@@ -67,7 +67,18 @@ describe.each([390, 1280])("calibration test at width %i", width => {
     await tap(button(quiz, t => t.includes(S[quizCategoryKeys("body").name]), "topic"))
     for (let i = 0; i < QUIZ.body.length; i++) {
       await tap(button(quiz, t => t === S[K.yes], "yes"))
-      await tap(button(quiz, t => t.startsWith("50%"), "confidence"))
+      const guess = button(quiz, t => t.startsWith("50%"), "guess")
+      const column = guess.parentElement as HTMLElement
+      const g = guess.getBoundingClientRect()
+      const c = column.getBoundingClientRect()
+      expect(Math.abs((g.left + g.right) / 2 - (c.left + c.right) / 2), "guess is centered").toBeLessThanOrEqual(2)
+      const others = [...quiz.querySelectorAll("button")].filter(x => x !== guess && /^\d+%/.test(x.textContent ?? ""))
+      expect(others.length, "four more steps").toBeGreaterThan(0)
+      for (const o of others) {
+        expect(o.getBoundingClientRect().top, "guess has its own row above the rest").toBeGreaterThanOrEqual(g.bottom - 1)
+        expect(getComputedStyle(o).borderColor, "guess stands out by colour").not.toBe(getComputedStyle(guess).borderColor)
+      }
+      await tap(guess)
       expectInside(quiz)
       await tap(button(quiz, t => t === S[i === QUIZ.body.length - 1 ? K.finish : K.next], "next"))
     }

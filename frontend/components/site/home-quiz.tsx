@@ -15,6 +15,10 @@ const choice = (on: boolean, tone: string, disabled = false): CSSProperties => (
   color: on ? tone : v2.t1, background: on ? `${tone}14` : "rgba(255,255,255,0.04)", border: `1px solid ${on ? `${tone}77` : v2.bd2}`,
   opacity: disabled && !on ? 0.55 : 1, fontFamily: "inherit",
 })
+/** Первый шаг шкалы уверенности (при ответе верно/неверно это подбрасывание монеты) выделен отдельной кнопкой «Гадаю»; остальные идут рядом. */
+const [guess, ...sure] = QUIZ_CONFIDENCE_STEPS
+const tint = (index: number) => (8 + index * 5).toString(16).padStart(2, "0")  // заливка нарастает с уверенностью: шкала читается без текста
+
 const textButton: CSSProperties = { background: "none", border: "none", padding: "0 4px", minHeight: 44, display: "inline-flex", alignItems: "center", cursor: "pointer", fontSize: 13, color: v2.teal, fontFamily: "inherit" }
 
 function Bar({ label, value, color }: { label: string; value: number; color: string }) {
@@ -43,6 +47,20 @@ export function HomeQuiz() {
   const list = cat ? QUIZ[cat] : []
   const finished = cat !== null && index >= list.length
   const current = cat && !finished ? list[index] : null
+  const stepButton = (pct: (typeof QUIZ_CONFIDENCE_STEPS)[number], wide: boolean) => {
+    const on = confidence === pct
+    const locked = confidence !== null
+    const tone = pct === guess ? v2.amber : v2.teal
+    const rest: CSSProperties = on || locked ? {} : { background: `${tone}${tint(QUIZ_CONFIDENCE_STEPS.indexOf(pct))}`, border: `1px solid ${tone}55` }
+    return (
+      <button key={pct} type="button" aria-pressed={on} disabled={locked} onClick={() => setConfidence(pct)}
+        style={{ ...choice(on, tone, locked), ...rest, display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
+          padding: wide ? "12px 18px" : "8px 6px", width: wide ? "min(100%, 280px)" : undefined }}>
+        <span style={{ fontSize: 16, fontWeight: 600 }}>{pct}%</span>
+        <span style={{ fontSize: 12, fontWeight: 400, color: v2.t3 }}>{t(quizConfidenceKey(pct))}</span>
+      </button>
+    )
+  }
   const reset = () => { setCat(null); setIndex(0); setSaid(null); setConfidence(null); setAnswers([]) }
   const next = () => {
     if (!current || said === null || confidence === null) return
@@ -93,14 +111,11 @@ export function HomeQuiz() {
             {said !== null && (
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <p style={{ ...pStyle, fontWeight: 600, color: v2.t1 }}>{t(K.rate)}</p>
-                <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
-                  {QUIZ_CONFIDENCE_STEPS.map(pct => (
-                    <button key={pct} type="button" aria-pressed={confidence === pct} disabled={confidence !== null} onClick={() => setConfidence(pct)}
-                      style={{ ...choice(confidence === pct, v2.teal, confidence !== null), display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "8px 6px" }}>
-                      <span style={{ fontSize: 16, fontWeight: 600 }}>{pct}%</span>
-                      <span style={{ fontSize: 12, fontWeight: 400, color: v2.t3 }}>{t(quizConfidenceKey(pct))}</span>
-                    </button>
-                  ))}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+                  {stepButton(guess, true)}
+                  <div style={{ display: "grid", gap: 8, width: "100%", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))" }}>
+                    {sure.map(pct => stepButton(pct, false))}
+                  </div>
                 </div>
               </div>
             )}

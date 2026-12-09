@@ -8,6 +8,10 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Changed
+
+- Calibration test: the "guessing" answer is a separate button in the middle, and the confidence steps are tinted by strength, so the scale reads without text.
+
 ## [0.28.0] - 2026-12-09
 
 ### Added
