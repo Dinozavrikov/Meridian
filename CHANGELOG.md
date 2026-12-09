@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-09
+
 ### Added
 
 - One notification center. The bell in the header now gathers replies and unread comments, contradictions waiting for your decision and updates in the originals of your branches, each group with its own count.
