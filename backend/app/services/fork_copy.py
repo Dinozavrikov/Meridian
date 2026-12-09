@@ -12,6 +12,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fork_content import content_hash
 from app.services.fork_hash import row_hash
 from app.core.entity_registry import ENTITY_MODELS
 from app.core.personal_notes import hidden_comment_ids
@@ -213,7 +214,7 @@ async def copy_records(
             origin_author_id=origin,
             inherited=inherited,
             source_terms=taken_terms,
-            source_row_hash=row_hash(row),
+            source_row_hash=row_hash(row), source_content_hash=content_hash(row),
         )
         db.add(items[key])
 

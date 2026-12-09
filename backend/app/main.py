@@ -6,8 +6,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 import os
+from app.services.fork_updates_mail import send_fork_update_emails
 from app.core.config import settings
 from app.services.ai import AIUnavailable
+from app.api.v1 import fork_merge_api
+from app.api.v1 import notifications
 from app.api.v1 import scales, auth, observations, hypotheses, predictions, worldview, questions, tasks, graph, stats, search, labs, feed, sources, all_sources, comments, users, messages, global_graph, presence, i18n, images, attachments, contradictions, results, entity_stage, entity_visibility, entity_competing, entity_field_link, link_batch, entity_preview, undo, lab_checkpoints, maturity_model, privacy_facts
 
 scheduler = AsyncIOScheduler()
@@ -33,6 +36,7 @@ async def lifespan(app: FastAPI):
     # ожидание штатного 24-часового цикла.
     first_run = datetime.now(timezone.utc) + timedelta(hours=24)
     scheduler.add_job(send_due_prediction_reminders, "interval", hours=24, id="prediction_reminders", next_run_time=first_run, max_instances=1, coalesce=True)
+    scheduler.add_job(send_fork_update_emails, "interval", hours=24, id="fork_update_emails", next_run_time=first_run, max_instances=1, coalesce=True)
     scheduler.add_job(run_delayed_recheck, "interval", hours=24, id="contradiction_recheck", next_run_time=first_run, max_instances=1, coalesce=True)
     scheduler.add_job(run_attachment_gc, "interval", hours=24, id="attachment_gc", next_run_time=first_run, max_instances=1, coalesce=True)
     scheduler.add_job(run_attachment_version_gc, "interval", hours=24, id="attachment_version_gc", next_run_time=first_run, max_instances=1, coalesce=True)
@@ -89,6 +93,8 @@ for router in [
     attachments.router,
     all_sources.router,
     comments.router,
+    notifications.router,
+    fork_merge_api.router,
     users.router,
     messages.router,
     global_graph.router,

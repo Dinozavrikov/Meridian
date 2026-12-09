@@ -16,6 +16,7 @@ from app.models.social import Lab, LabMember
 from app.models.user import User
 from app.services.fork_copy import ForkSourceDenied, _all, clone_row, copy_records, load_forkable
 from app.services.fork_graph import FORK_MAX_ITEMS, ForkTooLarge, build_manifest, manifest_sources
+from app.services.fork_content import content_hash
 from app.services.fork_hash import row_hash
 from app.services.fork_origin import parent_item
 
@@ -87,7 +88,7 @@ async def _copy_results(db: AsyncSession, fork: Fork, user: User, src: Lab, lab:
         db.add(ForkItem(
             fork_id=fork.id, entity_type="result", entity_id=copy.id, source_type="result", source_id=r.id,
             source_author_id=r.user_id, origin_author_id=above.origin_author_id if above else r.user_id,
-            source_row_hash=row_hash(r),
+            source_row_hash=row_hash(r), source_content_hash=content_hash(r),
         ))
         for rl in await _all(db, ResultSourceLink, ResultSourceLink.result_id == r.id):
             new_doc = source_docs.get(rl.source_document_id)
@@ -164,7 +165,7 @@ async def copy_lab(db: AsyncSession, fork: Fork, user: User) -> dict[tuple[str, 
         fork_id=fork.id, entity_type=LAB_TYPE, entity_id=lab.id,
         source_type=LAB_TYPE, source_id=src.id, source_author_id=src.owner_id,
         origin_author_id=above.origin_author_id if above else src.owner_id,
-        source_row_hash=row_hash(src),
+        source_row_hash=row_hash(src), source_content_hash=content_hash(src),
     ))
     await db.flush()
     return idmap

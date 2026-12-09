@@ -7,7 +7,7 @@ import { useUnreadMessages } from "@/lib/use-unread"
 import { useQuestionAnswerPending } from "@/lib/use-question-answers"
 import { useT } from "@/lib/i18n/useT"
 import { LocaleSwitcher } from "./locale-switcher"
-import { ContradictionsBell } from "./contradictions-bell"
+import { NotificationsBell } from "./notifications-bell"
 import { NavFlyout, MobileNav } from "./nav-menu"
 import { HEADER_GROUPS } from "@/lib/nav"
 import { Search } from "lucide-react"
@@ -127,7 +127,7 @@ export function Header({ titleKey, title: rawTitle, actions, color = "#4A90D9", 
           {!isMobile && <span>{t("header.search")}</span>}
           {!isMobile && <kbd style={{ fontSize: 10, padding: "1px 5px", borderRadius: 4, background: v2.bg, border: `0.5px solid ${v2.bd2}`, color: v2.t3 }}>/</kbd>}
         </button>
-        <ContradictionsBell />
+        <NotificationsBell />
         <LocaleSwitcher />
         {actions}
       </div>

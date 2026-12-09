@@ -57,10 +57,11 @@ describe("ConsentDialog", () => {
     expect(await p1).toBeNull()
     unmount()
     render(<ConsentDialog />)
-    const p2 = ask([base])
+    let got: unknown = "pending"
+    ask([base]).then(v => { got = v })
     await screen.findByText(S("consent.option.me"))
-    fireEvent.keyDown(document, { key: "Escape" })
-    expect(await p2).toBeNull()
+    // слушатель Escape вешается в useEffect: под нагрузкой первое нажатие может опередить его, поэтому повторяем до ответа
+    await waitFor(() => { fireEvent.keyDown(document, { key: "Escape" }); expect(got).toBeNull() })
   })
   it("открытая лаборатория (open_join): предупреждение у «Участникам»", async () => {
     render(<ConsentDialog />)

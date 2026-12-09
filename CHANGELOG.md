@@ -8,6 +8,21 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Added
+
+- One notification center. The bell in the header now gathers replies and unread comments, contradictions waiting for your decision and updates in the originals of your branches, each group with its own count.
+- Updates in the original of a branch. When the author changes a record you copied, or adds a new record connected to it, the bell shows it, and one letter a day (on by default, switchable in settings) lists everything that changed.
+- A page to merge those updates into your branch: both versions side by side, with accept, keep mine, add a new record to the branch, or hide it. Several records can be ticked and decided at once. An accepted text replaces your copy, links inside it lead to the copies of your branch, and the change can be undone from the history of the record. A closed prediction cannot be accepted, only kept.
+- A counter of pending updates in the origin plaque of a branch.
+- A calibration test on the home page: pick a topic, answer eight statements with true or false and say how sure you are, and the result compares your confidence with how often you were right. It runs in the browser and stores nothing.
+- The branching example on the home page is interactive: copy the record, make your own forecast, then see how the update of the original arrives.
+
+### Changed
+
+- The separate contradictions bell is replaced by the notification center.
+- Documentation, features map and roadmap describe updates and merging; merging moves to the prototype stage.
+- The first screen of the home page leads with the test; a signed-in visitor gets it next to the button into the app.
+
 ## [0.27.0] - 2026-12-08
 
 ### Added

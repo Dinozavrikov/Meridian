@@ -101,15 +101,9 @@ async def set_verdict(
     return {"ok": True}
 
 
-@router.get("/pending")
-async def list_pending(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    """Список непросмотренных предложенных противоречий пользователя —
-    используется фронтендом, чтобы показать, что есть что проверить,
-    без повторного вызова дорогого LLM-пайплайна."""
-    rows = (await db.execute(
+async def pending_rows(db: AsyncSession, user: User) -> list[ContradictionFeedback]:
+    """Непросмотренные предложенные противоречия пользователя. Один источник для эндпоинта и центра уведомлений."""
+    return (await db.execute(
         select(ContradictionFeedback)
         .where(
             ContradictionFeedback.user_id == user.id,
@@ -119,6 +113,17 @@ async def list_pending(
         )
         .order_by(ContradictionFeedback.created_at.desc())
     )).scalars().all()
+
+
+@router.get("/pending")
+async def list_pending(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Список непросмотренных предложенных противоречий пользователя —
+    используется фронтендом, чтобы показать, что есть что проверить,
+    без повторного вызова дорогого LLM-пайплайна."""
+    rows = await pending_rows(db, user)
 
     return [
         {

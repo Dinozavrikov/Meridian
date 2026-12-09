@@ -13,7 +13,7 @@ export const CURRENT: RoadmapEntry = { key: "audience", stage: "experiments" }
 export const NEXT_STEPS: readonly RoadmapEntry[] = [
   { key: "labManagement", stage: "prototype" },
   { key: "fork", stage: "prototype" },
-  { key: "merge", stage: "question" },
+  { key: "merge", stage: "prototype" },
 ]
 /** Видение. Строится на форке и слиянии, поэтому не может быть зрелее их (проверяет тест). */
 export const VISION: RoadmapEntry = { key: "federation", stage: "question" }

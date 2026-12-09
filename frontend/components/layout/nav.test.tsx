@@ -28,7 +28,7 @@ vi.mock("@/lib/use-unread", () => ({
   useUnreadMessages: () => ({ count: 0 }),
 }))
 vi.mock("@/lib/use-question-answers", () => ({ useQuestionAnswerPending: () => ({ total: 0 }) }))
-vi.mock("@/components/layout/contradictions-bell", () => ({ ContradictionsBell: () => null }))
+vi.mock("@/components/layout/notifications-bell", () => ({ NotificationsBell: () => null }))
 vi.mock("@/components/layout/locale-switcher", () => ({ LocaleSwitcher: () => null }))
 vi.mock("@/components/layout/resizable-layout", () => ({ useIsMobile: () => state.mobile }))
 

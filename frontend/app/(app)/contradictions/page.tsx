@@ -11,7 +11,7 @@ import { entityHref } from "@/lib/entity-routes"
 import { PreviewLink } from "@/components/entities/preview-link"
 
 /**
- * Полный список pending-находок — не дублирует логику ContradictionsBell
+ * Полный список pending-находок — не дублирует логику NotificationsBell
  * дословно, но использует тот же хук/API. Дропдаун в хедере ограничен
  * DROPDOWN_LIMIT и ссылается сюда через "Показать все".
  */
@@ -24,7 +24,10 @@ export default function ContradictionsPage() {
   const setVerdict = useMutation({
     mutationFn: ({ feedbackId, verdict }: { feedbackId: number; verdict: "accepted" | "rejected" }) =>
       contradictionApi.setVerdict(feedbackId, verdict),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["contradictions-pending"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["contradictions-pending"] })
+      qc.invalidateQueries({ queryKey: ["notifications"] })
+    },
   })
 
   return (

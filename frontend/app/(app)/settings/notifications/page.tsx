@@ -10,10 +10,11 @@ import { v2 } from "@/lib/theme"
 
 export default function NotificationsSettingsPage() {
   const t = useT()
-  const ROWS: { key: "new_messages" | "comments" | "prediction_reminders"; label: string; desc: string }[] = [
+  const ROWS: { key: "new_messages" | "comments" | "prediction_reminders" | "fork_updates"; label: string; desc: string }[] = [
     { key: "new_messages", label: t("settings.notifications.newMessages.label"), desc: t("settings.notifications.newMessages.desc") },
     { key: "comments", label: t("settings.notifications.comments.label"), desc: t("settings.notifications.comments.desc") },
     { key: "prediction_reminders", label: t("settings.notifications.predictionReminders.label"), desc: t("settings.notifications.predictionReminders.desc") },
+    { key: "fork_updates", label: t("settings.notifications.forkUpdates.label"), desc: t("settings.notifications.forkUpdates.desc") },
   ]
   const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null)
 

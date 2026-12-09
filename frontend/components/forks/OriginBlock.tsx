@@ -54,6 +54,13 @@ export function OriginBlock({ type, entityId, isOwner = false }: OriginBlockProp
   const [publishing, setPublishing] = useState(false)
   const [result, setResult] = useState<{ deleted: number; skipped: number; lab?: string } | null>(null)
   const origin = data as unknown as OriginView | null | undefined
+  const updatesQ = useQuery({
+    queryKey: ["forks", "updates", origin?.fork_id],
+    queryFn: () => forksApi.updates(origin?.fork_id as number),
+    enabled: isOwner && !!origin?.fork_id,
+    retry: false,
+  })
+  const pending = updatesQ.data ? { changed: updatesQ.data.changed.length, added: updatesQ.data.added.length } : null
   if (!origin) return null
   const { source, from_own, fork_id } = origin
   const author = nameOf(origin.author)
@@ -91,6 +98,14 @@ export function OriginBlock({ type, entityId, isOwner = false }: OriginBlockProp
           {!from_own && author && <>, {t("forks.origin.byAuthor", { author })}</>}
         </div>
       </div>
+      {fork_id && pending && (pending.changed > 0 || pending.added > 0) && (
+        <Link href={`/forks/${fork_id}/updates`} style={{ alignSelf: "flex-start", color: "#F5A623", fontSize: 13 }}>
+          {t("forks.origin.updates")}: {[
+            pending.changed ? t("notifications.fork.changed", { n: pending.changed }) : "",
+            pending.added ? t("notifications.fork.added", { n: pending.added }) : "",
+          ].filter(Boolean).join(" · ")}
+        </Link>
+      )}
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}
         style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontSize: 12, color: theme.tx3 }}>
         {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}

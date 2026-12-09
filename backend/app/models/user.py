@@ -28,6 +28,7 @@ class NotificationPrefs(Base):
     new_messages:         Mapped[bool] = mapped_column(Boolean, default=True)
     comments:             Mapped[bool] = mapped_column(Boolean, default=True)
     prediction_reminders: Mapped[bool] = mapped_column(Boolean, default=False)
+    fork_updates:         Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
 
 class PasswordResetToken(Base):

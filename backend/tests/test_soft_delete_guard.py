@@ -178,6 +178,34 @@ ALLOWLIST: dict[str, dict[str, str]] = {
         '.select_from(Prediction)': "паттерны мышления намеренно включают прогнозы из корзины — решение продукта (симметрично калибровке)",
         '.join(Prediction, Prediction.id == EntityReflectionInsight.entity_id)': "то же",
     },
+    "app/api/v1/forks.py": {
+        'lab = await db.get(STAGE_ENTITY_MODELS["lab"], lab_id)':
+            'лаборатория не входит в шесть базовых сущностей, корзины у нее нет; видимость проверяется следующими строками',
+    },
+    "app/services/fork_lab.py": {
+        'start = await db.get(model, link.from_id) if model is not None else None':
+            'нужен только владелец начала связи для правила копирования связей (связь нарисована владельцем записи); сама запись наружу не отдается',
+    },
+    "app/services/fork_mentions.py": {
+        'for field in RICH_TEXT_FIELDS.get(model.__name__, ()):  # у типов без упоминаний (задача) поля нет':
+            'это dict.get по словарю полей с разметкой, а не чтение из базы (регулярное выражение приняло .get(model за запрос)',
+        'row = await db.get(model, item.entity_id)':
+            'копии этой ветки: правка ссылок в копии, лежащей в корзине, безвредна и нужна, чтобы восстановленная копия имела верные ссылки',
+    },
+    "app/services/fork_merge.py": {
+        'other_row = await db.get(ENTITY_MODELS[link.from_type], link.from_id)':
+            'нужен только владелец начала связи для правила «связь нарисована владельцем записи»; копия этой записи уже есть в ветке',
+        'copy = await db.get(model, new_id)':
+            'копия, созданная в этой же транзакции строкой выше, в корзине быть не может',
+        'model = ENTITY_MODELS[etype]':
+            'только выбор класса модели; сама запись читается через load_forkable (живая, своя или публичная)',
+        'return RICH_TEXT_FIELDS.get(model.__name__, frozenset())':
+            'это dict.get по словарю полей с разметкой, а не чтение из базы',
+    },
+    "app/services/fork_updates_mail.py": {
+        'row = await db.get(model, rid) if model is not None else None':
+            'ссылка на корень ветки; в письмо попадают только ветки с живым корнем (fork_updates._root_row отсекает корзину)',
+    },
 }
 
 

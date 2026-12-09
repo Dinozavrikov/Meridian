@@ -13,6 +13,7 @@ GATED = {
     ("services/link_events.py", "_undo_field"),
 }
 EXEMPT: dict[tuple[str, str], str] = {
+    ("services/fork_merge.py", "add"): "добавление в ветку: связываются только копии этой же ветки, обе стороны в одной лаборатории ветки или обе личные; доступ участников не расширяется, открывать нечего (tests/test_fork_merge.py)",
     ("services/fork_copy.py", "copy_records"): "ветвление: связываются только приватные копии без lab_id между собой; открывать нечего (tests/test_fork_guards.py)",
     ("api/v1/auth.py", "register"): "онбординг-прогнозы нового аккаунта: лабораторий нет, открывать нечего",
     ("services/entity_hypotheses.py", "add_hyp"): "единственный вызов (add_question_hyp) уже под согласием",

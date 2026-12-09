@@ -270,6 +270,7 @@ class NotifPrefsOut(BaseModel):
     new_messages: bool
     comments: bool
     prediction_reminders: bool
+    fork_updates: bool
     model_config = {"from_attributes": True}
 
 
@@ -289,6 +290,7 @@ class NotifPrefsUpdate(StrictIn):
     new_messages: Optional[StrictBool] = None
     comments: Optional[StrictBool] = None
     prediction_reminders: Optional[StrictBool] = None
+    fork_updates: Optional[StrictBool] = None
 
 
 @router.patch("/me/notification-prefs", response_model=NotifPrefsOut)
@@ -297,7 +299,7 @@ async def update_notification_prefs(body: NotifPrefsUpdate, user: User = Depends
     if not prefs:
         prefs = NotificationPrefs(user_id=user.id)
         db.add(prefs)
-    for key in ("new_messages", "comments", "prediction_reminders"):
+    for key in ("new_messages", "comments", "prediction_reminders", "fork_updates"):
         if getattr(body, key) is not None:
             setattr(prefs, key, getattr(body, key))
     await db.commit()

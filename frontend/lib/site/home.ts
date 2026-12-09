@@ -11,6 +11,7 @@ export const HOME_KEYS = {
   ctaLogin: "sitePage.home.cta.login",
   ctaApp: "sitePage.home.cta.app",
   ctaSandbox: "sitePage.home.cta.sandbox",
+  ctaQuiz: "sitePage.home.cta.quiz",
   privacy: "sitePage.home.privacy",
 } as const
 
@@ -34,6 +35,7 @@ export const PASSPORT_KEYS = {
 export const EXAMPLE = { level: 2, confidence: 70 } as const
 
 export const SECTION_KEYS = {
+  quiz: { title: "sitePage.home.quiz.title", lead: "sitePage.home.quiz.lead" },
   sandbox: { title: "sitePage.home.sandbox.title", lead: "sitePage.home.sandbox.lead" },
   steps: { title: "sitePage.home.steps.title", lead: "sitePage.home.steps.lead" },
   fork: { title: "sitePage.home.fork.title", lead: "sitePage.home.fork.lead" },
@@ -62,8 +64,19 @@ export const FORK_KEYS = {
   youLabel: "sitePage.home.fork.youLabel",
   copyStep: "sitePage.home.fork.copyStep",
   footer: "sitePage.home.fork.footer",
+  emptyHint: "sitePage.home.fork.emptyHint",
+  btnFork: "sitePage.home.fork.btnFork",
+  btnOwn: "sitePage.home.fork.btnOwn",
+  btnUpdate: "sitePage.home.fork.btnUpdate",
+  btnAgain: "sitePage.home.fork.btnAgain",
+  updateTitle: "sitePage.home.fork.updateTitle",
+  updateMine: "sitePage.home.fork.updateMine",
+  updateTheirs: "sitePage.home.fork.updateTheirs",
+  updateHint: "sitePage.home.fork.updateHint",
 } as const
-const FORK_EXAMPLE_FIELDS = ["tab", "idea", "forecast", "result", "yourIdea", "yourForecast", "gain"] as const
+/** Кнопка под примером ветвления на каждом шаге: ветвить, сделать свой прогноз, получить обновление, начать сначала. */
+export const FORK_BUTTON_KEYS = [FORK_KEYS.btnFork, FORK_KEYS.btnOwn, FORK_KEYS.btnUpdate, FORK_KEYS.btnAgain] as const
+const FORK_EXAMPLE_FIELDS = ["tab", "idea", "forecast", "result", "yourIdea", "yourForecast", "gain", "update"] as const
 export type ForkExampleField = (typeof FORK_EXAMPLE_FIELDS)[number]
 export const forkExampleKeys = (id: ForkExampleId) =>
   Object.fromEntries(FORK_EXAMPLE_FIELDS.map(f => [f, `sitePage.home.fork.${id}.${f}`])) as Record<ForkExampleField, string>

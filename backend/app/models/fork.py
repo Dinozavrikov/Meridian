@@ -33,6 +33,8 @@ class Fork(Base):
     created_at:        Mapped[datetime]   = mapped_column(DateTime(timezone=True), server_default=text("now()"))
     finished_at:       Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error:             Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # подпись набора изменений оригинала, о которых уже написали письмом: одно и то же письмо дважды не шлем
+    notified_signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("user_id", "idempotency_token", name="uq_forks_user_token"),
@@ -62,6 +64,10 @@ class ForkItem(Base):
     source_commit_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # хеш содержимого источника в момент ветвления: точка отсчета для будущих уведомлений и слияния
     source_row_hash:    Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # хеш только полей содержимого (services/fork_content.py): расчетные столбцы источника его не меняют; у старых веток NULL
+    source_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # версия источника, по которой человек уже принял решение (оставил свою): повторно о ней не напоминаем
+    seen_source_hash:   Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at:         Mapped[datetime]   = mapped_column(DateTime(timezone=True), server_default=text("now()"))
 
     __table_args__ = (
@@ -81,3 +87,15 @@ class RecordLicense(Base):
     granted_at:  Mapped[datetime]   = mapped_column(DateTime(timezone=True), server_default=text("now()"))
 
     __table_args__ = (Index("idx_record_licenses_entity", "entity_type", "entity_id"),)
+
+
+class ForkDismissedSource(Base):
+    """Запись оригинала, о которой человек решил «не нужна»: в обновлениях ветки она больше не показывается."""
+    __tablename__ = "fork_dismissed_sources"
+    id:          Mapped[int]      = mapped_column(primary_key=True)
+    fork_id:     Mapped[int]      = mapped_column(ForeignKey("forks.id", ondelete="CASCADE"), index=True)
+    source_type: Mapped[str]      = mapped_column(String(32))
+    source_id:   Mapped[int]      = mapped_column(Integer)
+    created_at:  Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+
+    __table_args__ = (UniqueConstraint("fork_id", "source_type", "source_id", name="uq_fork_dismissed_source"),)

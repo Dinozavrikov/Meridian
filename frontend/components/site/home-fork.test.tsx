@@ -31,13 +31,39 @@ describe("ветвление на главной", () => {
     expect(fork.compareDocumentPosition(computes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it("показывает первый пример, а вкладка переключает на второй вместе с чужой проверкой", () => {
+  it("справа сначала пусто, а кнопка ведет по шагам: копия, свой прогноз, обновление, сначала", () => {
+    render(<HomePage />)
+    const [first] = FORK_EXAMPLE_IDS.map(forkExampleKeys)
+    const box = () => screen.getByTestId("home-fork").textContent ?? ""
+    const press = (key: string) => fireEvent.click(screen.getByRole("button", { name: S[key] }))
+    expect(box()).toContain(S[first.idea])
+    expect(box()).toContain(S[FORK_KEYS.emptyHint])
+    expect(box()).not.toContain(S[first.yourForecast])
+    press(FORK_KEYS.btnFork)
+    expect(box()).toContain(S[FORK_KEYS.copyStep])
+    expect(box()).not.toContain(S[FORK_KEYS.emptyHint])
+    expect(box()).not.toContain(S[first.yourForecast])
+    press(FORK_KEYS.btnOwn)
+    expect(box()).toContain(S[first.yourForecast])
+    expect(box()).toContain(S[first.gain])
+    expect(box()).not.toContain(S[FORK_KEYS.updateTitle])
+    press(FORK_KEYS.btnUpdate)
+    expect(box()).toContain(S[FORK_KEYS.updateTitle])
+    expect(box()).toContain(S[first.update])
+    expect(box()).toContain(S[FORK_KEYS.updateHint])
+    press(FORK_KEYS.btnAgain)
+    expect(box()).toContain(S[FORK_KEYS.emptyHint])
+    expect(box()).not.toContain(S[first.update])
+    expect(screen.getByRole("button", { name: S[FORK_KEYS.btnFork] })).toBeTruthy()
+  })
+
+  it("вкладка переключает пример, показывает чужую проверку и возвращает правую карточку в начало", () => {
     render(<HomePage />)
     const [first, second] = FORK_EXAMPLE_IDS.map(forkExampleKeys)
     const box = () => screen.getByTestId("home-fork").textContent ?? ""
-    expect(box()).toContain(S[first.idea])
+    fireEvent.click(screen.getByRole("button", { name: S[FORK_KEYS.btnFork] }))
+    fireEvent.click(screen.getByRole("button", { name: S[FORK_KEYS.btnOwn] }))
     expect(box()).toContain(S[first.yourForecast])
-    expect(box()).not.toContain(S[second.idea])
     const tab = screen.getByRole("button", { name: S[second.tab] })
     expect(tab.getAttribute("aria-pressed")).toBe("false")
     fireEvent.click(tab)
@@ -45,6 +71,8 @@ describe("ветвление на главной", () => {
     expect(box()).toContain(S[second.idea])
     expect(box()).toContain(S[second.result])
     expect(box()).not.toContain(S[first.idea])
+    expect(box()).not.toContain(S[first.yourForecast])
+    expect(box()).toContain(S[FORK_KEYS.emptyHint])
   })
 
   it("оба примера помечены как пример и честно говорят, что чужой результат только справка", () => {

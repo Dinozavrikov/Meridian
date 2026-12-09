@@ -106,7 +106,7 @@ export const sessionsApi = {
 // ── Notification preferences ─────────────────────────────────────────────
 export const notifPrefsApi = {
   get: () => api.get("/api/v1/users/me/notification-prefs").then(r => r.data),
-  update: (d: { new_messages?: boolean; comments?: boolean; prediction_reminders?: boolean }) =>
+  update: (d: { new_messages?: boolean; comments?: boolean; prediction_reminders?: boolean; fork_updates?: boolean }) =>
     api.patch("/api/v1/users/me/notification-prefs", d).then(r => r.data),
 }
 
@@ -337,6 +337,18 @@ export interface ForkCreateIn {
   name?: string
 }
 
+export interface ForkUpdateField { field: string; mine: unknown; theirs: unknown }
+export interface ForkUpdateChanged { type: string; id: number; copy_id: number; title: string; fields: ForkUpdateField[]; closed: boolean }
+export interface ForkUpdateAdded { type: string; id: number; title: string }
+export interface ForkUpdates {
+  fork_id: number
+  root_type: string
+  root_id: number
+  title: string
+  changed: ForkUpdateChanged[]
+  added: ForkUpdateAdded[]
+}
+
 export const forksApi = {
   estimate: (body: { type: string; id: number; extra: ForkNode[]; everything?: boolean; scope?: "all" | "chosen" }) =>
     api.post<ForkEstimate>("/api/v1/forks/estimate", body).then(r => r.data),
@@ -351,6 +363,11 @@ export const forksApi = {
   get: (id: number) => api.get<Fork>(`/api/v1/forks/${id}`).then(r => r.data),
   cancel: (id: number) => api.post<Fork>(`/api/v1/forks/${id}/cancel`).then(r => r.data),
   list: () => api.get<Fork[]>("/api/v1/forks").then(r => r.data),
+  updates: (id: number) => api.get<ForkUpdates>(`/api/v1/forks/${id}/updates`).then(r => r.data),
+  updateAccept: (id: number, n: ForkNode) => api.post(`/api/v1/forks/${id}/updates/accept`, n).then(r => r.data),
+  updateKeep: (id: number, n: ForkNode) => api.post(`/api/v1/forks/${id}/updates/keep`, n).then(r => r.data),
+  updateAdd: (id: number, n: ForkNode) => api.post(`/api/v1/forks/${id}/updates/add`, n).then(r => r.data),
+  updateDismiss: (id: number, n: ForkNode) => api.post(`/api/v1/forks/${id}/updates/dismiss`, n).then(r => r.data),
   publication: (id: number) => api.get<{ items: PublicationItem[] }>(`/api/v1/forks/${id}/publication`).then(r => r.data.items),
   publish: (id: number, items: { type: string; id: number }[]) =>
     api.post<{ published: number }>(`/api/v1/forks/${id}/publish`, { items }).then(r => r.data),

@@ -126,58 +126,43 @@ async def upload_comment_image(file: UploadFile = File(...), user: User = Depend
     return {"url": f"/api/uploads/comments/{filename}"}
 
 
-@router.get("/unread/summary", response_model=list[UnreadItem])
-async def unread_summary(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def unread_items(db: AsyncSession, user: User) -> list[UnreadItem]:
     """
-    Комментарии к сущностям текущего пользователя или ответы на его комментарии,
-    оставленные ПОСЛЕ последнего seen_at (или вообще не seen).
+    Комментарии к сущностям пользователя или ответы на его комментарии, оставленные ПОСЛЕ
+    последней отметки просмотра (или вообще не просмотренные). Один источник для эндпоинта
+    и для центра уведомлений. Отбор по владельцу записи и по ответам идет в SQL: раньше сюда
+    загружались все комментарии системы и лишнее отбрасывалось в Python при каждом опросе.
     """
-    from app.models.social import EntityComment
+    from collections import defaultdict
+    from sqlalchemy import or_
 
-    # seen_at для каждой пары (entity_type, entity_id)
+    # отметка просмотра для каждой пары (entity_type, entity_id)
     seen_rows = (await db.execute(
         select(UserCommentSeen.entity_type, UserCommentSeen.entity_id, UserCommentSeen.seen_at)
         .where(UserCommentSeen.user_id == user.id)
     )).all()
     seen_map = {(r.entity_type, r.entity_id): r.seen_at for r in seen_rows}
 
-    # все комментарии не от текущего пользователя
-    all_comments = (await db.execute(
+    my_comment_ids = select(EntityComment.id).where(
+        EntityComment.author_id == user.id, EntityComment.id.not_in(archived_ids_stmt()))
+    # записи пользователя: по всем шести типам (раньше три типа тихо не попадали в непрочитанные)
+    on_my_entities = [
+        and_(EntityComment.entity_type == etype,
+             EntityComment.entity_id.in_(select(model.id).where(model.user_id == user.id)))
+        for etype, model in ENTITY_OWNER_MODELS.items()
+    ]
+    candidates = (await db.execute(
         select(EntityComment)
         .where(EntityComment.author_id != user.id,
                 EntityComment.id.not_in(archived_ids_stmt()),
-                parent_alive_subquery(EntityComment.entity_type, EntityComment.entity_id))
+                parent_alive_subquery(EntityComment.entity_type, EntityComment.entity_id),
+                or_(EntityComment.parent_id.in_(my_comment_ids), *on_my_entities))
         .order_by(EntityComment.created_at.desc())
     )).scalars().all()
 
-    # группируем: только те где user владеет сущностью или написал родительский комментарий
-    from collections import defaultdict
     groups: dict[tuple, list] = defaultdict(list)
-
-    # id комментариев текущего пользователя
-    my_comment_ids = {
-        c.id for c in (await db.execute(
-            select(EntityComment).where(EntityComment.author_id == user.id,
-                                        EntityComment.id.not_in(archived_ids_stmt()))
-        )).scalars().all()
-    }
-
-    # entity_ids которыми владеет пользователь — по всем шести типам сущностей
-    # (раньше здесь были только observation/hypothesis/prediction; question/
-    # worldview/task тихо никогда не попадали в непрочитанные — тот же класс
-    # бага, что был в email-уведомлениях до сегодняшнего фикса).
-    my_entities: dict[str, set[int]] = {}
-    for etype, model in ENTITY_OWNER_MODELS.items():
-        my_entities[etype] = set(
-            (await db.execute(select(model.id).where(model.user_id == user.id))).scalars().all()
-        )
-
-    for c in all_comments:
+    for c in candidates:
         key = (c.entity_type, c.entity_id)
-        is_my_entity = c.entity_id in my_entities.get(c.entity_type, set())
-        is_reply_to_me = c.parent_id in my_comment_ids
-        if not (is_my_entity or is_reply_to_me):
-            continue
         seen_at = seen_map.get(key)
         if seen_at and c.created_at <= seen_at:
             continue
@@ -186,7 +171,7 @@ async def unread_summary(user: User = Depends(get_current_user), db: AsyncSessio
     result = []
     for (etype, eid), comments in groups.items():
         # Бейдж не помнит то, что зритель читать уже не может (запись стала приватной,
-        # вышла из лаборатории, удалена): иначе в нём остаются название и начало ответа.
+        # вышла из лаборатории, удалена): иначе в нем остаются название и начало ответа.
         try:
             await _check_entity_access(db, etype, eid, user)
         except HTTPException:
@@ -207,6 +192,11 @@ async def unread_summary(user: User = Depends(get_current_user), db: AsyncSessio
 
     result.sort(key=lambda x: x.last_at, reverse=True)
     return result
+
+
+@router.get("/unread/summary", response_model=list[UnreadItem])
+async def unread_summary(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await unread_items(db, user)
 
 
 @router.get("/{entity_type}/{entity_id}", response_model=list[CommentOut])
