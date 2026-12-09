@@ -10,6 +10,8 @@ A crash after files are written leaves those files behind: nothing collects them
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -21,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.fork_lab import copy_lab
 from app.services.fork_mentions import remap_copied_mentions
 from app.db.redis import redis_client
+from app.db.session import AsyncSessionLocal
 from app.models.fork import Fork, ForkItem
 from app.models.user import User
 from app.services.fork_copy import ForkSourceDenied, copy_records
@@ -39,6 +42,8 @@ log = logging.getLogger(__name__)
 QUEUE_KEY = "fork:queue"
 # A claim older than this may be taken over (the executor that made it is presumed dead).
 FORK_STALE_SECONDS = int(os.environ.get("FORK_STALE_SECONDS", "300"))
+# While a fork is being copied the executor confirms every this many seconds that it is alive (well under FORK_STALE_SECONDS).
+FORK_HEARTBEAT_SECONDS = float(os.environ.get("FORK_HEARTBEAT_SECONDS", "30"))
 # A fork must fit the budget a laboratory would have.
 FORK_MAX_BYTES = LAB_BUDGET_BYTES
 
@@ -67,6 +72,25 @@ async def _claim(db: AsyncSession, fork_id: int) -> bool:
     return res.rowcount == 1
 
 
+async def _beat(fork_id: int) -> bool:
+    """One pulse from a session of its own: the copying session is mid-transaction and must not be touched."""
+    async with AsyncSessionLocal() as db:
+        res = await db.execute(update(Fork).where(Fork.id == fork_id, Fork.state == "copying").values(heartbeat_at=func.now()))
+        await db.commit()
+        return res.rowcount == 1
+
+
+async def _pulse(fork_id: int) -> None:
+    """Keeps the claim fresh for as long as the copy runs, so a long copy is not taken for a dead one."""
+    while True:
+        await asyncio.sleep(FORK_HEARTBEAT_SECONDS)
+        try:
+            if not await _beat(fork_id):
+                return  # cancelled or deleted meanwhile: nothing left to confirm
+        except Exception:
+            log.exception("fork %s: heartbeat failed", fork_id)
+
+
 async def run_fork(db: AsyncSession, fork_id: int) -> str:
     """Run one fork; return its final state, or "skipped" / "missing" if it was not ours to run."""
     if not await _claim(db, fork_id):
@@ -74,6 +98,16 @@ async def run_fork(db: AsyncSession, fork_id: int) -> str:
         await db.rollback()
         return "missing" if state is None else ("skipped" if state == "copying" else state)
 
+    pulse = asyncio.create_task(_pulse(fork_id))
+    try:
+        return await _run_claimed(db, fork_id)
+    finally:
+        pulse.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await pulse
+
+
+async def _run_claimed(db: AsyncSession, fork_id: int) -> str:
     code: str | None = None
     written: list[str] = []
     try:

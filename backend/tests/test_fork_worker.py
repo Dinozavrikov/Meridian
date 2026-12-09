@@ -183,3 +183,60 @@ async def test_worker_drops_malformed_messages_and_runs_good_ones(monkeypatch, t
         await db.commit()
     assert await fork_worker.handle_one(json.dumps({"fork_id": fid})) == "ready"
     assert await _copies(me_id) == 1
+
+
+import asyncio
+
+
+@pytest.mark.asyncio
+async def test_a_long_copy_keeps_its_claim_fresh_and_nobody_takes_it_over(monkeypatch, tmp_path):
+    _dirs(monkeypatch, tmp_path)
+    monkeypatch.setattr(fork_runner, "FORK_HEARTBEAT_SECONDS", 0.1)
+    monkeypatch.setattr(fork_runner, "FORK_STALE_SECONDS", 1)
+    queued = []
+
+    async def fake(fork_id):
+        queued.append(fork_id)
+
+    monkeypatch.setattr(fork_runner, "enqueue_fork", fake)
+    async with AsyncSessionLocal() as db:
+        author, me = await _mk_user(db, "fh-author"), await _mk_user(db, "fh-me")
+        fid = (await _new_fork(db, me, ("observation", (await _pub(db, author)).id))).id
+        me_id = me.id
+        await db.commit()
+    real = fork_runner.copy_records
+    calls, seen = [], {}
+
+    async def slow(db, fork, user, sources):
+        calls.append(1)
+        if len(calls) == 1:
+            await asyncio.sleep(2.5)  # far longer than the stale limit of one second
+            async with AsyncSessionLocal() as other:
+                beat, now = (await other.execute(select(Fork.heartbeat_at, func.now()).where(Fork.id == fid))).one()
+                seen["age"] = (now - beat).total_seconds()
+                seen["stuck"] = await requeue_stuck(other)
+                seen["second"] = await fork_runner.run_fork(other, fid)  # a second executor tries to take the fork over
+        return await real(db, fork, user, sources)
+
+    monkeypatch.setattr(fork_runner, "copy_records", slow)
+    async with AsyncSessionLocal() as db:
+        assert await fork_runner.run_fork(db, fid) == "ready"
+    assert seen["age"] < 1  # the beat is fresher than the stale limit although the copy has lasted 2.5 s
+    assert fid not in seen["stuck"] and fid not in queued
+    assert seen["second"] == "skipped"
+    assert await _copies(me_id) == 1  # one copy, no duplicate from a takeover
+
+
+@pytest.mark.asyncio
+async def test_the_pulse_stops_when_the_fork_is_no_longer_being_copied(monkeypatch, tmp_path):
+    _dirs(monkeypatch, tmp_path)
+    monkeypatch.setattr(fork_runner, "FORK_HEARTBEAT_SECONDS", 0.05)
+    old = _fill(Fork.__table__.c.heartbeat_at) - timedelta(hours=1)
+    async with AsyncSessionLocal() as db:
+        author, me = await _mk_user(db, "fp-author"), await _mk_user(db, "fp-me")
+        fid = (await _new_fork(db, me, ("observation", (await _pub(db, author)).id), state="ready", heartbeat_at=old)).id
+        await db.commit()
+    await asyncio.wait_for(fork_runner._pulse(fid), 2)  # returns on its own instead of beating forever
+    async with AsyncSessionLocal() as db:
+        beat = (await db.execute(select(Fork.heartbeat_at).where(Fork.id == fid))).scalar_one()
+    assert abs((beat - old).total_seconds()) < 1  # and a finished fork gets no new pulse

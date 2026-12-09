@@ -10,6 +10,7 @@ The project is under active development: some features are unfinished and may no
 
 ### Changed
 
+- Fork worker: keeps a heartbeat while it copies and copies up to two branches at once, so a long copy is no longer taken for a dead one and a big branch no longer blocks the others.
 - Calibration test: the "guessing" answer is a separate button in the middle, and the confidence steps are tinted by strength, so the scale reads without text.
 
 ### Fixed
