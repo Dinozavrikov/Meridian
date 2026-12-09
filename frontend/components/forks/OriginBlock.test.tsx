@@ -54,4 +54,21 @@ describe("OriginBlock", () => {
     await waitFor(() => expect(go).toHaveBeenCalledWith("/hypotheses"))
     expect(del).toHaveBeenCalledWith(3)
   })
+
+  it("повторное открытие страницы не прячет свежую правку оригинала за кешем запросов", async () => {
+    vi.spyOn(forksApi, "origin").mockResolvedValue({ ...BASE } as never)
+    const empty = { fork_id: 3, root_type: "hypothesis", root_id: 9, title: "", changed: [], added: [], versions: {} }
+    const upd = vi.spyOn(forksApi, "updates").mockResolvedValue(empty as never)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })  // как в providers.tsx
+    const tree = <QueryClientProvider client={qc}><OriginBlock type="hypothesis" entityId={9} isOwner /></QueryClientProvider>
+    const first = render(tree)
+    await waitFor(() => expect(upd).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole("link", { name: n => n.startsWith(S["forks.origin.updates"]) })).toBeNull()
+    first.unmount()
+    upd.mockResolvedValue({ ...empty, added: [["observation", 1]] } as never)
+    render(tree)
+    await waitFor(() => expect(upd).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole("link", { name: n => n.startsWith(S["forks.origin.updates"]) })).toBeTruthy()
+    upd.mockRestore()
+  })
 })

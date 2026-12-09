@@ -12,6 +12,10 @@ The project is under active development: some features are unfinished and may no
 
 - Calibration test: the "guessing" answer is a separate button in the middle, and the confidence steps are tinted by strength, so the scale reads without text.
 
+### Fixed
+
+- Updates of a fork's original: the counter in the origin block no longer shows a stale zero for up to 30 seconds after the original changed, and the bell count is cached for 15 seconds instead of 5 minutes.
+
 ## [0.28.0] - 2026-12-09
 
 ### Added

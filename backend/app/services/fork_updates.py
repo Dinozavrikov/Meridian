@@ -17,7 +17,7 @@ from app.services.fork_hash import row_hash
 log = logging.getLogger(__name__)
 
 # Счет обходит граф источников и для ветки до 300 записей слишком дорог для опроса раз в 30 секунд.
-CACHE_SECONDS = 300
+CACHE_SECONDS = 15
 Node = tuple[str, int]
 
 

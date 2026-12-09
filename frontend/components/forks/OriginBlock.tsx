@@ -59,6 +59,7 @@ export function OriginBlock({ type, entityId, isOwner = false }: OriginBlockProp
     queryFn: () => forksApi.updates(origin?.fork_id as number),
     enabled: isOwner && !!origin?.fork_id,
     retry: false,
+    staleTime: 0, refetchOnMount: "always",  // общий staleTime 30 с прятал свежую правку оригинала
   })
   const pending = updatesQ.data ? { changed: updatesQ.data.changed.length, added: updatesQ.data.added.length } : null
   if (!origin) return null
