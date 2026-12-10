@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-10
+
 ### Added
 
 - External anchor for snapshots: once a day the hashes of new snapshots are collected into one tree and its root is stamped with OpenTimestamps, which writes it into the Bitcoin blockchain, so a snapshot no longer rests on trust in our server. A snapshot row shows a short status with a one-sentence hint, and an anchored snapshot offers a proof file for download; how to check it is described in the snapshot docs.
