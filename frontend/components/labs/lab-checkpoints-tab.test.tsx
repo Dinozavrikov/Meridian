@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen, fireEvent, waitFor } from "@testing-library/react"
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { STRINGS } from "@/lib/i18n/strings"
@@ -108,11 +108,11 @@ describe("вкладка «Снимки»: список и создание", ()
 })
 
 describe("вкладка «Снимки»: проверка, хеш, публикация", () => {
-  it("проверка цела: сообщение и напоминание сохранить хеш снаружи", async () => {
+  it("проверка цела: только сообщение об успехе, без лишних подсказок", async () => {
     const { get } = setup({ items: [cp()] })
     fireEvent.click(await screen.findByRole("button", { name: S["labCheckpoints.verify.button"] }))
     expect(await screen.findByText(S["labCheckpoints.verify.ok"])).toBeTruthy()
-    expect(screen.getByText(S["labCheckpoints.verify.anchorNote"])).toBeTruthy()
+    expect(within(screen.getAllByTestId("checkpoint-row")[0]).getByRole("status").textContent).toBe(S["labCheckpoints.verify.ok"])
     expect(get).toHaveBeenCalledWith("/api/v1/labs/5/checkpoints/1/verify", { params: { files: true } })
   })
 
@@ -262,5 +262,36 @@ describe("вкладка «Снимки»: сравнение", () => {
     fireEvent.click(toggles[1])
     fireEvent.click(button("labCheckpoints.compare.button"))
     expect(await screen.findByText(S["labCheckpoints.diff.empty"])).toBeTruthy()
+  })
+})
+
+describe("вкладка «Снимки»: закрепление вне сервера", () => {
+  const anchor = (state: "none" | "pending" | "confirmed") => ({
+    state, at: state === "confirmed" ? "2026-12-10T09:00:00Z" : null, btc_height: state === "confirmed" ? 850000 : null,
+  })
+
+  it("статус в строке по состояниям: закреплен с датой, закрепляется, закрепится в течение суток", async () => {
+    setup({ items: [cp({ id: 3, anchor: anchor("confirmed") }), cp({ id: 2, anchor: anchor("pending") }), cp({ id: 1 })] })
+    const marks = await screen.findAllByTestId("checkpoint-anchor")
+    expect(marks.map(m => m.getAttribute("data-state"))).toEqual(["confirmed", "pending", "none"])
+    expect(marks[0].textContent).toContain(S["labCheckpoints.anchor.done"].split(" · ")[0])
+    expect(marks[0].textContent).toMatch(/·\s+\S/) // дата подставлена, а не пустое место
+    expect(marks[0].textContent).not.toContain("{date}")
+    expect(marks[1].textContent).toBe(S["labCheckpoints.anchor.pending"])
+    expect(marks[2].textContent).toBe(S["labCheckpoints.anchor.queued"])
+  })
+
+  it("нажатие раскрывает одну фразу, повторное прячет; та же фраза лежит в подсказке при наведении", async () => {
+    setup({ items: [cp({ anchor: anchor("confirmed") })] })
+    const mark = await screen.findByTestId("checkpoint-anchor")
+    const hint = S["labCheckpoints.anchor.hint"]
+    expect(mark.getAttribute("title")).toBe(hint)
+    expect(mark.getAttribute("aria-expanded")).toBe("false")
+    expect(screen.queryByRole("note")).toBeNull()
+    fireEvent.click(mark)
+    expect(mark.getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByRole("note").textContent).toBe(hint)
+    fireEvent.click(mark)
+    expect(screen.queryByRole("note")).toBeNull()
   })
 })

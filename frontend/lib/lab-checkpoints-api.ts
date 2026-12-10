@@ -5,6 +5,9 @@ import { api, API_BASE_URL } from "@/lib/api"
 
 export interface StorageStatus { used_bytes: number; budget_bytes: number; warn: boolean }
 
+// Закрепление вне сервера: none = ждет ночного прогона, pending = отправлено, ждем блок, confirmed = записано в Биткоин.
+export interface CheckpointAnchor { state: "none" | "pending" | "confirmed"; at: string | null; btc_height: number | null }
+
 export interface Checkpoint {
   id: number
   lab_id: number
@@ -21,6 +24,7 @@ export interface Checkpoint {
   tree_hash: string
   commit_hash: string
   storage?: StorageStatus | null // только в ответе на создание
+  anchor?: CheckpointAnchor | null // только в списке; у только что созданного снимка его нет (= none)
 }
 
 export interface VerifyResult { ok: boolean; problems: string[]; commit_hash: string }

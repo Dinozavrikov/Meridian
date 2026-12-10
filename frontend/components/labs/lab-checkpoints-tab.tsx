@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/modal"
 import { LC_CSS, card, chip, eyebrow, muted } from "@/components/labs/lab-checkpoints-style"
 import { LabCheckpointView } from "@/components/labs/lab-checkpoint-view"
 import { LabCheckpointDiff } from "@/components/labs/lab-checkpoint-diff"
+import { LabCheckpointAnchor } from "@/components/labs/lab-checkpoint-anchor"
 import {
   checkpointsKey, checkpointsStorageKey, formatBytes, labCheckpointsApi, parseCheckpointError, shortHash, verifyProblemKey,
   type Checkpoint, type VerifyResult,
@@ -134,6 +135,7 @@ export function LabCheckpointsTab({ labId, labIsPublic, canPublish }: Props) {
               {copied === cp.id ? <Check size={12} /> : <Copy size={12} />}
               {copied === cp.id && t("labCheckpoints.row.copied")}
             </button>
+            <LabCheckpointAnchor anchor={cp.anchor} />
           </div>
           {showFull === cp.id && (
             <code style={{ fontFamily: theme.mono, fontSize: 11, color: v2.t2, wordBreak: "break-all", userSelect: "all" }}>{cp.commit_hash}</code>
@@ -171,7 +173,6 @@ export function LabCheckpointsTab({ labId, labIsPublic, canPublish }: Props) {
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: v2.teal }}>
                 <ShieldCheck size={13} />{t("labCheckpoints.verify.ok")}
               </div>
-              <div style={muted}>{t("labCheckpoints.verify.anchorNote")}</div>
             </div>
           )}
           {res && !res.ok && (

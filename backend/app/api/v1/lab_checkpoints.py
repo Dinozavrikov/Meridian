@@ -25,6 +25,7 @@ from app.models.social import Lab
 from app.models.user import User
 from app.services import checkpoint_redaction as redaction
 from app.services import lab_checkpoints as svc
+from app.services.checkpoint_anchor_view import anchor_states
 from app.services.checkpoint_diff import diff_items
 
 router = APIRouter(prefix="/labs", tags=["lab-checkpoints"])
@@ -155,10 +156,12 @@ async def list_checkpoints(lab_id: str, user: Optional[User] = Depends(get_curre
     stmt = select(LabCheckpoint).where(LabCheckpoint.lab_id == lab.id).order_by(LabCheckpoint.id.desc())
     if role is None:
         cps = (await db.execute(stmt.where(LabCheckpoint.is_published.is_(True)))).scalars().all()
-        return [_public_out(c).model_dump(mode="json") for c in cps]
+        states = await anchor_states(db, [c.id for c in cps])
+        return [{**_public_out(c).model_dump(mode="json"), "anchor": states[c.id]} for c in cps]
     cps = (await db.execute(stmt)).scalars().all()
     names = await _usernames(db, {c.created_by for c in cps if c.created_by})
-    return [_out(c, names.get(c.created_by)).model_dump(mode="json") for c in cps]
+    states = await anchor_states(db, [c.id for c in cps])
+    return [{**_out(c, names.get(c.created_by)).model_dump(mode="json"), "anchor": states[c.id]} for c in cps]
 
 
 @router.get("/{lab_id}/checkpoints/storage")

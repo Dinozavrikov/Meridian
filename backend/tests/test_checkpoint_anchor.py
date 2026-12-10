@@ -1,4 +1,6 @@
 """External anchor of snapshots: batches, retries, confirmation, and what survives the deletion of a lab."""
+from datetime import datetime
+
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -142,3 +144,38 @@ async def test_a_snapshot_cannot_sit_in_two_anchors(client, net):
         db.add(CheckpointAnchorLeaf(anchor_id=other.id, position=0, checkpoint_id=a, commit_hash="0" * 64))
         with pytest.raises(IntegrityError):
             await db.commit()
+
+
+async def _list(client, lab_id):
+    r = await client.get(f"/api/v1/labs/{lab_id}/checkpoints")
+    assert r.status_code == 200, r.text
+    return {c["id"]: c for c in r.json()}
+
+
+@pytest.mark.asyncio
+async def test_list_shows_the_anchor_state_through_its_whole_life(client, net):
+    w, cid = await _snap(client, "an-st")
+    assert (await _list(client, w.lab_id))[cid]["anchor"] == {"state": "none", "at": None, "btc_height": None}
+    assert await svc.run_anchor_round() is not None
+    pending = (await _list(client, w.lab_id))[cid]["anchor"]
+    assert pending["state"] == "pending" and pending["at"] and pending["btc_height"] is None
+    net.height = 850000
+    assert await svc.run_anchor_upgrade() >= 1
+    done = (await _list(client, w.lab_id))[cid]["anchor"]
+    assert done["state"] == "confirmed" and done["btc_height"] == 850000
+    assert datetime.fromisoformat(done["at"]) > datetime.fromisoformat(pending["at"])  # дата подтверждения, а не отправки
+
+
+@pytest.mark.asyncio
+async def test_public_list_carries_the_anchor_without_people(client, net):
+    w, cid = await _snap(client, "an-pub")
+    assert await svc.run_anchor_round() is not None
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("UPDATE labs SET is_public = true WHERE id = :i"), {"i": w.lab_id})
+        await db.execute(text("UPDATE lab_checkpoints SET is_published = true, published_at = now() WHERE id = :i"), {"i": cid})
+        await db.commit()
+    client.cookies.clear()
+    client.headers.pop("Authorization", None)
+    got = (await _list(client, w.lab_id))[cid]
+    assert "created_by" not in got  # это публичный ответ, а не ответ участнику
+    assert got["anchor"]["state"] == "pending"
