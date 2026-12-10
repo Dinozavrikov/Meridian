@@ -234,7 +234,9 @@ async def test_outsider_sees_only_whitelisted_published_view(client):
     assert body["results"][0]["data"]["title"] == "Результат"
 
     listed = (await client.get(_url(w.lab_id))).json()
-    assert len(listed) == 1 and set(listed[0]) == PUBLIC_META_KEYS            # регрессия: раньше торчали created_by, parent_id
+    assert len(listed) == 1
+    assert set(listed[0]["anchor"]) == {"state", "at", "btc_height"}  # статус закрепления: состояние, время, блок, без людей
+    assert set(listed[0]) == PUBLIC_META_KEYS | {"anchor"}            # регрессия: раньше торчали created_by, parent_id
 
     async with AsyncSessionLocal() as db:                                     # публичность лабы снята — снимок снова скрыт
         (await db.get(Lab, w.lab_id)).is_public = False

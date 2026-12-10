@@ -159,10 +159,12 @@ async def test_list_shows_the_anchor_state_through_its_whole_life(client, net):
     assert (await _list(client, w.lab_id))[cid]["anchor"] == {"state": "none", "at": None, "btc_height": None}
     assert await svc.run_anchor_round() is not None
     pending = (await _list(client, w.lab_id))[cid]["anchor"]
+    assert set(pending) == {"state", "at", "btc_height"}  # весь набор ключей, а не только нужные поля
     assert pending["state"] == "pending" and pending["at"] and pending["btc_height"] is None
     net.height = 850000
     assert await svc.run_anchor_upgrade() >= 1
     done = (await _list(client, w.lab_id))[cid]["anchor"]
+    assert set(done) == {"state", "at", "btc_height"}
     assert done["state"] == "confirmed" and done["btc_height"] == 850000
     assert datetime.fromisoformat(done["at"]) > datetime.fromisoformat(pending["at"])  # дата подтверждения, а не отправки
 
@@ -179,6 +181,7 @@ async def test_public_list_carries_the_anchor_without_people(client, net):
     client.headers.pop("Authorization", None)
     got = (await _list(client, w.lab_id))[cid]
     assert "created_by" not in got  # это публичный ответ, а не ответ участнику
+    assert set(got["anchor"]) == {"state", "at", "btc_height"}  # ни людей, ни лишних полей
     assert got["anchor"]["state"] == "pending"
 
 
