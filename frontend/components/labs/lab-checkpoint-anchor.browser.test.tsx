@@ -28,7 +28,7 @@ function mount(width: number): HTMLElement {
   const { container } = render(
     <div style={{ width, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
       <style>{LC_CSS}</style>
-      <LabCheckpointAnchor anchor={{ state: "confirmed", at: "2026-12-10T09:00:00Z", btc_height: 850000 }} />
+      <LabCheckpointAnchor anchor={{ state: "confirmed", at: "2026-12-10T09:00:00Z", btc_height: 850000 }} proofUrl="/proof" />
     </div>,
   )
   return container.firstElementChild as HTMLElement
@@ -48,5 +48,9 @@ describe("статус закрепления снимка: раскладка",
     expect(n.right).toBeLessThanOrEqual(b.right + 0.5)
     expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth)
     expect(n.top).toBeGreaterThanOrEqual(mark.getBoundingClientRect().bottom - 0.5) // под строкой, а не сбоку
+    const link = box.querySelector("a") as HTMLElement
+    expect(link.textContent).toBe(S["labCheckpoints.anchor.download"])
+    expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(MIN_TARGET)
+    expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(b.right + 0.5)
   })
 })

@@ -48,6 +48,8 @@ export const labCheckpointsApi = {
   diff: (labId: number, from: number, to: number) =>
     api.get(`${base(labId)}/diff`, { params: { from, to } }).then(r => r.data as CheckpointDiff),
   fileUrl: (labId: number, cid: number, itemId: number) => `${API_BASE_URL}${base(labId)}/${cid}/files/${itemId}`,
+  // Файл доказательства закрепления вне сервера (json); сырой .ots: добавить ?format=ots.
+  anchorUrl: (labId: number, cid: number) => `${API_BASE_URL}${base(labId)}/${cid}/anchor`,
 }
 
 const NUM = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, useGrouping: false })

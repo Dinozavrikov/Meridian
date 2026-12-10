@@ -365,5 +365,4 @@ Backups: `scripts/backup/` with age-encryption. You supply your own age public k
 
 - Forms unification: the create and edit forms of the six record types differ, so a new notice has to be added in several places. One shared form shape removes that.
 - Orphan comment-image cleanup: files in `uploads/comments` stay after their comments or branches are deleted. A periodic cleaner should remove the unreferenced ones.
-- External anchor for snapshots: snapshot hashes live only on our server. Publish them periodically outside it (with a timestamp) so a snapshot works as evidence.
 - Move `_check_entity_access` and `_entity_display_title` from the API layer into services: notifications and merge import them from a router module, which breaks the layering.

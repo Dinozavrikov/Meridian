@@ -11,8 +11,9 @@ import type { CheckpointAnchor } from "@/lib/lab-checkpoints-api"
 const TAP = { minHeight: 28, display: "inline-flex", alignItems: "center" } as const
 
 /** Статус закрепления снимка вне сервера. Наведение показывает подсказку браузера, нажатие или фокус раскрывает ту же фразу
- *  под строкой (на телефоне наведения нет). Никаких инструкций на странице: проверка описана в документации для специалистов. */
-export function LabCheckpointAnchor({ anchor }: { anchor?: CheckpointAnchor | null }) {
+ *  под строкой (на телефоне наведения нет). Ссылка на файл доказательства только в раскрытой подсказке и только у подтвержденных
+ *  снимков: обычному человеку он не нужен, специалист найдет. Инструкции проверки на странице нет: она в документации. */
+export function LabCheckpointAnchor({ anchor, proofUrl }: { anchor?: CheckpointAnchor | null; proofUrl?: string }) {
   const t = useT()
   const locale = useStore(s => s.locale)
   const [open, setOpen] = useState(false)
@@ -29,7 +30,14 @@ export function LabCheckpointAnchor({ anchor }: { anchor?: CheckpointAnchor | nu
         style={{ ...TAP, color: state === "confirmed" ? v2.teal : v2.t2 }}>
         <Anchor size={12} />{label}
       </button>
-      {open && <div id={hintId} role="note" style={{ ...muted, flexBasis: "100%" }}>{hint}</div>}
+      {open && (
+        <div id={hintId} style={{ flexBasis: "100%", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+          <span role="note" style={muted}>{hint}</span>
+          {state === "confirmed" && proofUrl && (
+            <a className="lc-link" href={proofUrl} download style={TAP}>{t("labCheckpoints.anchor.download")}</a>
+          )}
+        </div>
+      )}
     </>
   )
 }

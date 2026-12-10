@@ -2348,6 +2348,7 @@ export const STRINGS: Record<string, string> = {
   "labCheckpoints.row.copied": "Скопировано",
   "labCheckpoints.anchor.done": "Закреплен вне сервера · {date}",
   "labCheckpoints.anchor.pending": "Закрепляется…",
+  "labCheckpoints.anchor.download": "Скачать доказательство",
   "labCheckpoints.anchor.queued": "Закрепится в течение суток",
   "labCheckpoints.anchor.hint": "Контрольная сумма снимка записывается в сеть Биткоина. Это подтверждает дату и то, что снимок не менялся, и не требует доверия к нам.",
   "labCheckpoints.verify.button": "Проверить целостность",

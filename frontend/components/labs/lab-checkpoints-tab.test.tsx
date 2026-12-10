@@ -295,3 +295,22 @@ describe("вкладка «Снимки»: закрепление вне сер�
     expect(screen.queryByRole("note")).toBeNull()
   })
 })
+
+describe("вкладка «Снимки»: доказательство закрепления", () => {
+  it("у закрепленного снимка в раскрытой подсказке есть ссылка на скачивание доказательства", async () => {
+    setup({ items: [cp({ id: 3, anchor: { state: "confirmed", at: "2026-12-10T09:00:00Z", btc_height: 850000 } })] })
+    await screen.findByTestId("checkpoint-anchor")
+    expect(screen.queryByRole("link", { name: S["labCheckpoints.anchor.download"] })).toBeNull() // пока не раскрыли
+    fireEvent.click(screen.getByTestId("checkpoint-anchor"))
+    const link = screen.getByRole("link", { name: S["labCheckpoints.anchor.download"] })
+    expect(link.getAttribute("href")).toMatch(/\/api\/v1\/labs\/5\/checkpoints\/3\/anchor$/)
+    expect(link.hasAttribute("download")).toBe(true)
+  })
+
+  it("пока метка не подтверждена, скачивать нечего", async () => {
+    setup({ items: [cp({ id: 2, anchor: { state: "pending", at: null, btc_height: null } })] })
+    fireEvent.click(await screen.findByTestId("checkpoint-anchor"))
+    expect(screen.getByRole("note")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: S["labCheckpoints.anchor.download"] })).toBeNull()
+  })
+})

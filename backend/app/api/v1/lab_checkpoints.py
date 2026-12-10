@@ -3,13 +3,14 @@
 404 (факт существования не подтверждаем), не участник публичной — 403 на создание/публикацию и ТОЛЬКО
 опубликованное на чтение, по белому списку полей (services/checkpoint_redaction.py)."""
 import asyncio
+import base64
 import os
 from collections import Counter
 from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, field_validator
 from app.schemas._strict import StrictIn
 from sqlalchemy import func, select
@@ -25,7 +26,7 @@ from app.models.social import Lab
 from app.models.user import User
 from app.services import checkpoint_redaction as redaction
 from app.services import lab_checkpoints as svc
-from app.services.checkpoint_anchor_view import anchor_states
+from app.services.checkpoint_anchor_view import anchor_states, build_anchor_proof
 from app.services.checkpoint_diff import diff_items
 
 router = APIRouter(prefix="/labs", tags=["lab-checkpoints"])
@@ -212,6 +213,28 @@ async def view_checkpoint(lab_id: str, cid: int, user: Optional[User] = Depends(
     users = await _usernames(db, ids)  # текущие имена: у удалённых аккаунтов имени нет, интерфейс пишет «аккаунт удалён»
     return {"checkpoint": (await _member_out(db, cp)).model_dump(mode="json"), "audience": "member",
             "users": {str(i): n for i, n in users.items()}, **svc.group_items(rows)}
+
+
+@router.get("/{lab_id}/checkpoints/{cid}/anchor")
+async def checkpoint_anchor_proof(lab_id: str, cid: int, fmt: str = Query("json", alias="format", pattern="^(json|ots)$"),
+                                  user: Optional[User] = Depends(get_current_user_optional),
+                                  db: AsyncSession = Depends(get_db)):
+    """Доказательство закрепления снимка вне сервера: json со всем нужным для проверки или сам файл .ots.
+    Доступ как у просмотра: участникам любой снимок, остальным только опубликованный. Проверка описана в LAB_CHECKPOINTS.md."""
+    lab, role = await _lab_context(db, lab_id, user)
+    cp = await db.get(LabCheckpoint, cid)
+    if cp is None or cp.lab_id != lab.id:
+        raise HTTPException(404, "Снимок не найден")
+    if role is None and not cp.is_published:
+        raise HTTPException(404, "Снимок не найден")
+    proof = await build_anchor_proof(db, cp)
+    if proof is None:
+        raise HTTPException(404, detail={"code": "not_anchored"})
+    name = f"meridian-snapshot-{cp.id}"
+    if fmt == "ots":
+        return Response(base64.b64decode(proof["ots"]), media_type="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.ots"', "X-Content-Type-Options": "nosniff"})
+    return JSONResponse(proof, headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
 
 
 @router.get("/{lab_id}/checkpoints/{cid}/verify")

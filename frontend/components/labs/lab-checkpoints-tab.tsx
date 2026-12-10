@@ -135,7 +135,7 @@ export function LabCheckpointsTab({ labId, labIsPublic, canPublish }: Props) {
               {copied === cp.id ? <Check size={12} /> : <Copy size={12} />}
               {copied === cp.id && t("labCheckpoints.row.copied")}
             </button>
-            <LabCheckpointAnchor anchor={cp.anchor} />
+            <LabCheckpointAnchor anchor={cp.anchor} proofUrl={labCheckpointsApi.anchorUrl(labId, cp.id)} />
           </div>
           {showFull === cp.id && (
             <code style={{ fontFamily: theme.mono, fontSize: 11, color: v2.t2, wordBreak: "break-all", userSelect: "all" }}>{cp.commit_hash}</code>

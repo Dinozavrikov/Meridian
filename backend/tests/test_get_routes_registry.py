@@ -69,7 +69,7 @@ UNREAD = {
     "all_sources.list_all_sources", "auth.me", "auth.list_sessions", "auth.google_available", "auth.google_login",
     "auth.google_callback", "contradictions.list_pending", "entity_stage.get_stage",
     "hypotheses.tag_calibration", "lab_checkpoints.list_checkpoints",
-    "lab_checkpoints.diff_checkpoints", "lab_checkpoints.view_checkpoint", "labs.my_labs", "messages.list_conversations", "messages.get_conversation_with", "messages.unread_count",
+    "lab_checkpoints.diff_checkpoints", "lab_checkpoints.view_checkpoint", "lab_checkpoints.checkpoint_anchor_proof", "labs.my_labs", "messages.list_conversations", "messages.get_conversation_with", "messages.unread_count",
     "questions.list_pending_answers", "results.list_results", "scales.list_custom_scales",
     "scales.get_builtin_overrides", "scales.get_values", "sources.list_sources", "stats.get_stats",
     "stats.get_dashboard", "tasks.list_pending_expectations", "trash.list_trash", "users.list_thinking_patterns",

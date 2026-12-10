@@ -1,4 +1,5 @@
 """External anchor of snapshots: batches, retries, confirmation, and what survives the deletion of a lab."""
+import base64
 from datetime import datetime
 
 import pytest
@@ -179,3 +180,63 @@ async def test_public_list_carries_the_anchor_without_people(client, net):
     got = (await _list(client, w.lab_id))[cid]
     assert "created_by" not in got  # это публичный ответ, а не ответ участнику
     assert got["anchor"]["state"] == "pending"
+
+
+async def _proof(client, lab_id, cid, **params):
+    return await client.get(f"/api/v1/labs/{lab_id}/checkpoints/{cid}/anchor", params=params)
+
+
+@pytest.mark.asyncio
+async def test_proof_is_a_valid_inclusion_proof_and_the_ots_file_is_the_stored_one(client, net):
+    w, a = await _snap(client, "an-pr")
+    b = (await _snapshot(client, w.lab_id, "t2"))["id"]
+    assert await svc.run_anchor_round() is not None
+    proofs = {}
+    for cid in (a, b):
+        r = await _proof(client, w.lab_id, cid)
+        assert r.status_code == 200, r.text
+        assert "attachment" in r.headers["content-disposition"]
+        p = r.json()
+        assert p["format"] == "meridian.anchor-proof.v1" and p["commit_hash"] == await _hash(cid)
+        assert p["leaf_data"] == mk.leaf_data(p["commit_hash"]).hex()
+        path = [(s["side"], bytes.fromhex(s["hash"])) for s in p["merkle_path"]]
+        assert mk.verify(bytes.fromhex(p["leaf_data"]), path, bytes.fromhex(p["root"]))
+        assert p["state"] == "pending" and p["btc_height"] is None
+        assert base64.b64decode(p["ots"]) == b"proof:" + p["root"].encode()  # the stored stamp, byte for byte
+        proofs[cid] = p
+    assert proofs[a]["root"] == proofs[b]["root"] and proofs[a]["merkle_path"] != proofs[b]["merkle_path"]
+    raw = await _proof(client, w.lab_id, a, format="ots")
+    assert raw.status_code == 200 and raw.content == base64.b64decode(proofs[a]["ots"])
+    assert raw.headers["content-type"].startswith("application/octet-stream") and ".ots" in raw.headers["content-disposition"]
+    net.height = 900_002
+    assert await svc.run_anchor_upgrade() >= 1
+    done = (await _proof(client, w.lab_id, a)).json()
+    assert done["state"] == "confirmed" and done["btc_height"] == 900_002
+    assert base64.b64decode(done["ots"]).startswith(b"done:")  # the finished stamp, not the pending one
+
+
+@pytest.mark.asyncio
+async def test_proof_does_not_exist_until_the_snapshot_is_anchored(client, net):
+    w, cid = await _snap(client, "an-pn")
+    r = await _proof(client, w.lab_id, cid)
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "not_anchored"
+    assert await svc.run_anchor_round() is not None
+    assert (await _proof(client, w.lab_id, cid)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_stranger_gets_the_proof_only_for_a_published_snapshot_of_a_public_lab(client, net):
+    w, cid = await _snap(client, "an-ps")
+    assert await svc.run_anchor_round() is not None
+    client.cookies.clear()
+    client.headers.pop("Authorization", None)
+    assert (await _proof(client, w.lab_id, cid)).status_code == 404  # closed lab
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("UPDATE labs SET is_public = true WHERE id = :i"), {"i": w.lab_id})
+        await db.commit()
+    assert (await _proof(client, w.lab_id, cid)).status_code == 404  # public lab, snapshot not published
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("UPDATE lab_checkpoints SET is_published = true, published_at = now() WHERE id = :i"), {"i": cid})
+        await db.commit()
+    r = await _proof(client, w.lab_id, cid)
+    assert r.status_code == 200 and r.json()["commit_hash"] == await _hash(cid)
