@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, text
+from sqlalchemy import LargeBinary, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -58,4 +59,35 @@ class LabCheckpointItem(Base):
         UniqueConstraint("checkpoint_id", "object_key", name="uq_lab_checkpoint_items_key"),
         Index("ix_lab_checkpoint_items_kind", "checkpoint_id", "kind"),
         Index("ix_lab_checkpoint_items_entity", "checkpoint_id", "entity_type", "entity_id"),
+    )
+
+
+class CheckpointAnchor(Base):
+    """Одна пачка снимков, закрепленная вне сервера (OpenTimestamps): корень дерева из commit_hash снимков и метка .ots.
+    Метка сначала ожидающая; btc_height заполняется, когда календарь вернул путь до блока Биткоина.
+    Служебное состояние: содержимого лабораторий здесь нет, только непрозрачные хеши."""
+    __tablename__ = "checkpoint_anchors"
+    id:           Mapped[int]             = mapped_column(primary_key=True)
+    root_hash:    Mapped[str]             = mapped_column(String(64))
+    leaf_count:   Mapped[int]             = mapped_column(Integer)
+    proof:        Mapped[bytes]           = mapped_column(LargeBinary)
+    btc_height:   Mapped[int | None]      = mapped_column(Integer, nullable=True)
+    created_at:   Mapped[datetime]        = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CheckpointAnchorLeaf(Base):
+    """Лист дерева. commit_hash хранится здесь же и переживает удаление лаборатории (checkpoint_id становится NULL):
+    иначе дерево нельзя было бы пересчитать, и пути включения у оставшихся снимков перестали бы сходиться."""
+    __tablename__ = "checkpoint_anchor_leaves"
+    id:            Mapped[int]        = mapped_column(primary_key=True)
+    anchor_id:     Mapped[int]        = mapped_column(ForeignKey("checkpoint_anchors.id", ondelete="CASCADE"), index=True)
+    position:      Mapped[int]        = mapped_column(Integer)
+    checkpoint_id: Mapped[int | None] = mapped_column(ForeignKey("lab_checkpoints.id", ondelete="SET NULL"), nullable=True)
+    commit_hash:   Mapped[str]        = mapped_column(String(64))
+
+    __table_args__ = (
+        UniqueConstraint("anchor_id", "position", name="uq_checkpoint_anchor_leaf_position"),
+        # снимок закрепляется один раз
+        Index("uq_checkpoint_anchor_leaf_checkpoint", "checkpoint_id", unique=True, postgresql_where=text("checkpoint_id IS NOT NULL")),
     )

@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI):
     from app.services.contradiction_recheck import run_delayed_recheck
     from app.services.attachment_gc import run_attachment_gc, run_attachment_version_gc
     from app.services.checkpoint_gc import run_checkpoint_blob_gc
+    from app.services.checkpoint_anchor import run_anchor_round, run_anchor_upgrade
     # next_run_time сдвинут на +hours от старта: без этого APScheduler
     # запускает первую итерацию IntervalTrigger немедленно при каждом
     # рестарте бэкенда — при дневном деплое это означало бы мгновенную
@@ -41,6 +42,8 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(run_attachment_gc, "interval", hours=24, id="attachment_gc", next_run_time=first_run, max_instances=1, coalesce=True)
     scheduler.add_job(run_attachment_version_gc, "interval", hours=24, id="attachment_version_gc", next_run_time=first_run, max_instances=1, coalesce=True)
     scheduler.add_job(run_checkpoint_blob_gc, "interval", hours=24, id="checkpoint_blob_gc", next_run_time=first_run, max_instances=1, coalesce=True)
+    scheduler.add_job(run_anchor_round, "interval", hours=24, id="checkpoint_anchor", next_run_time=first_run, max_instances=1, coalesce=True)
+    scheduler.add_job(run_anchor_upgrade, "interval", hours=6, id="checkpoint_anchor_upgrade", next_run_time=first_run, max_instances=1, coalesce=True)
     scheduler.start()
     # После смены модели эмбеддингов старые векторы не участвуют в поиске — покажем это в логе при старте.
     from app.services.embeddings import log_stale_embeddings

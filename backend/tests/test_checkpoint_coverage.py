@@ -24,6 +24,8 @@ CAPTURED: dict[str, str] = {  # таблица -> вид элемента сни
 EXCLUDED: dict[str, str] = {
     "lab_checkpoints": "сам снимок",
     "lab_checkpoint_items": "сам снимок",
+    "checkpoint_anchors": "внешний якорь снимков: служебное состояние (корень дерева и метка OpenTimestamps), содержимого лаборатории нет",
+    "checkpoint_anchor_leaves": "внешний якорь снимков: лист дерева, только непрозрачный commit_hash снимка",
     "user_comment_seen": "личное состояние «прочитано», не содержимое",
     "entity_attachment_versions": "история версий вложений (решение этапа 1)",
     "content_translations": "кэш машинного перевода — производное",
