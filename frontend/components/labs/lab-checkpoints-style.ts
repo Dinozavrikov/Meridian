@@ -23,3 +23,6 @@ export const chip: CSSProperties = {
   display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, padding: "1px 8px", borderRadius: 999, border: "1px solid currentColor",
 }
 export const eyebrow: CSSProperties = { fontSize: 11, fontWeight: 700, color: v2.t2, textTransform: "uppercase", letterSpacing: "0.06em" }
+
+// Цель нажатия не меньше 24 px (WCAG 2.2, критерий 2.5.8): мелкая ссылка или иконка без поля, и по ней трудно попасть пальцем.
+export const TAP = { minHeight: 28, minWidth: 28, display: "inline-flex", alignItems: "center", justifyContent: "center" } as const

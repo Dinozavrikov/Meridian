@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n/useT"
 import { useStore } from "@/lib/store"
 import { theme, v2, formatEntityStamp } from "@/lib/theme"
 import { Modal } from "@/components/ui/modal"
-import { LC_CSS, card, chip, eyebrow, muted } from "@/components/labs/lab-checkpoints-style"
+import { LC_CSS, TAP, card, chip, eyebrow, muted } from "@/components/labs/lab-checkpoints-style"
 import { LabCheckpointView } from "@/components/labs/lab-checkpoint-view"
 import { LabCheckpointDiff } from "@/components/labs/lab-checkpoint-diff"
 import { LabCheckpointAnchor } from "@/components/labs/lab-checkpoint-anchor"
@@ -130,7 +130,7 @@ export function LabCheckpointsTab({ labId, labIsPublic, canPublish }: Props) {
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ ...muted, fontSize: 11 }}>{t("labCheckpoints.row.hashLabel")}</span>
             <code title={cp.commit_hash} style={{ fontFamily: theme.mono, fontSize: 12, color: v2.t2 }}>{shortHash(cp.commit_hash)}</code>
-            <button type="button" className="lc-link" onClick={() => copyHash(cp)} title={t("labCheckpoints.row.copyHash")}
+            <button type="button" className="lc-link" style={TAP} onClick={() => copyHash(cp)} title={t("labCheckpoints.row.copyHash")}
               aria-label={t("labCheckpoints.row.copyHash")}>
               {copied === cp.id ? <Check size={12} /> : <Copy size={12} />}
               {copied === cp.id && t("labCheckpoints.row.copied")}

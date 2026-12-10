@@ -4,11 +4,8 @@ import { Anchor } from "lucide-react"
 import { useT } from "@/lib/i18n/useT"
 import { useStore } from "@/lib/store"
 import { v2, formatEntityStamp } from "@/lib/theme"
-import { muted } from "@/components/labs/lab-checkpoints-style"
+import { TAP, muted } from "@/components/labs/lab-checkpoints-style"
 import type { CheckpointAnchor } from "@/lib/lab-checkpoints-api"
-
-// Цель нажатия не меньше 24 px (WCAG 2.2, критерий 2.5.8): иначе по строке из мелкого текста трудно попасть пальцем.
-const TAP = { minHeight: 28, display: "inline-flex", alignItems: "center" } as const
 
 /** Статус закрепления снимка вне сервера. Наведение показывает подсказку браузера, нажатие или фокус раскрывает ту же фразу
  *  под строкой (на телефоне наведения нет). Ссылка на файл доказательства только в раскрытой подсказке и только у подтвержденных
