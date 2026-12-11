@@ -12,7 +12,7 @@ The project is under active development: some features are unfinished and may no
 
 ### Fixed
 
-- Проверка снимка: `verify_checkpoint` пересчитывает `commit_hash` с версией из колонки `schema_version` самого снимка, а не с глобальной константы `SCHEMA_VERSION`, так старые снимки остаются проверяемыми после повышения версии формата. `commit_hash` принимает `v` обязательным именованным аргументом без значения по умолчанию.
+- Checkpoint verification: verify_checkpoint recalculates commit_hash using the version from the checkpoint's own schema_version column rather than the global SCHEMA_VERSION constant, ensuring that older checkpoints remain verifiable after a format version bump. commit_hash takes v as a required keyword-only argument with no default value.
 
 ## [0.29.0] - 2026-12-10
 
