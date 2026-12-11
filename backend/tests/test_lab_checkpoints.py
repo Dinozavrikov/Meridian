@@ -22,6 +22,7 @@ from app.models.social import EntityComment, Lab, LabMember
 from app.models.user import User
 from app.services import attachment_storage, image_processing
 from app.services import lab_checkpoints as svc
+from app.services.checkpoint_hash import commit_hash
 from app.services.row_snapshot import serialize_row
 from tests.conftest import create_test_user
 from tests.test_undo import _login
@@ -523,6 +524,40 @@ def test_chain_conflict_detection():
 async def test_snapshot_transaction_runs_in_repeatable_read():
     async with svc.snapshot_session_maker()() as db:
         assert (await db.execute(text("SHOW transaction_isolation"))).scalar_one() == "repeatable read"
+
+
+# ── версия схемы при проверке ────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_verify_uses_stored_schema_version(client):
+    """При проверке v берется из колонки schema_version снимка, а не из константы SCHEMA_VERSION:
+    снимок с v=2 и хешем под v=2 остается целым, хоть константа равна 1."""
+    w = await _world("owner")
+    await _login(client, "owner")
+    cp = await _snapshot(client, w.lab_id, "схема двойка")
+    async with AsyncSessionLocal() as db:
+        row = await db.get(LabCheckpoint, cp["id"])
+        new_hash = commit_hash(v=2, lab_id=row.lab_id, parent_commit_hash=row.parent_commit_hash,
+                               tree=row.tree_hash, created_at=row.created_at, title=row.title)
+        await db.execute(text("UPDATE lab_checkpoints SET schema_version = 2, commit_hash = :h WHERE id = :i"),
+                         {"h": new_hash, "i": row.id})
+        await db.commit()
+    async with AsyncSessionLocal() as db:
+        assert await svc.verify_checkpoint(db, row.id) == []
+
+
+@pytest.mark.asyncio
+async def test_verify_flags_commit_when_schema_version_was_changed(client):
+    """Подмена колонки schema_version после создания видна в проверке: снимок v1, в колонке записана двойка — ["commit"]."""
+    w = await _world("owner")
+    await _login(client, "owner")
+    cp = await _snapshot(client, w.lab_id, "схема единица")
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("UPDATE lab_checkpoints SET schema_version = 2 WHERE id = :i"),
+                         {"i": cp["id"]})
+        await db.commit()
+    async with AsyncSessionLocal() as db:
+        assert await svc.verify_checkpoint(db, cp["id"]) == ["commit"]
 
 
 # ── сериализация ─────────────────────────────────────────────────────────────

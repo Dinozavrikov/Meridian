@@ -396,7 +396,7 @@ async def create_checkpoint(lab_id: int, user_id: int, title: str | None) -> int
             parent_commit_hash=parent.commit_hash if parent else None, title=title,
             schema_version=SCHEMA_VERSION, tree_hash=th, item_count=len(items),
             blob_bytes=sum(it.blob_size or 0 for it in items), created_at=now,
-            commit_hash=commit_hash(lab_id=lab_id, parent_commit_hash=parent.commit_hash if parent else None,
+            commit_hash=commit_hash(v=SCHEMA_VERSION, lab_id=lab_id, parent_commit_hash=parent.commit_hash if parent else None,
                                     tree=th, created_at=now, title=title),
         )
         db.add(cp)
@@ -436,7 +436,7 @@ async def verify_checkpoint(db: AsyncSession, checkpoint_id: int, *, check_blobs
         parent = await db.get(LabCheckpoint, cp.parent_id)
         if parent is None or parent.commit_hash != cp.parent_commit_hash:
             problems.append("parent")
-    if commit_hash(lab_id=cp.lab_id, parent_commit_hash=cp.parent_commit_hash, tree=cp.tree_hash,
+    if commit_hash(v=cp.schema_version, lab_id=cp.lab_id, parent_commit_hash=cp.parent_commit_hash, tree=cp.tree_hash,
                    created_at=cp.created_at, title=cp.title) != cp.commit_hash:
         problems.append("commit")
     return problems

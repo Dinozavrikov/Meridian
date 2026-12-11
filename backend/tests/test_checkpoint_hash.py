@@ -65,7 +65,7 @@ def test_tree_hash_ignores_order_and_detects_changes():
 def test_commit_hash_chains_parent_and_normalizes_timezone():
     t = datetime(2026, 10, 4, 12, 0, 0, 123456, tzinfo=timezone.utc)
     msk = t.astimezone(timezone(timedelta(hours=3)))
-    kw = dict(lab_id=1, tree="t" * 64, title="x")
+    kw = dict(v=1, lab_id=1, tree="t" * 64, title="x")
     assert commit_hash(parent_commit_hash=None, created_at=t, **kw) == commit_hash(parent_commit_hash=None, created_at=msk, **kw)
     assert commit_hash(parent_commit_hash="p" * 64, created_at=t, **kw) != commit_hash(parent_commit_hash=None, created_at=t, **kw)
     assert commit_hash(parent_commit_hash=None, created_at=t, **{**kw, "title": None}) != commit_hash(parent_commit_hash=None, created_at=t, **kw)

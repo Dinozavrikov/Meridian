@@ -67,8 +67,8 @@ def format_ts(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def commit_hash(*, lab_id: int, parent_commit_hash: str | None, tree: str, created_at: datetime, title: str | None) -> str:
+def commit_hash(*, v: int, lab_id: int, parent_commit_hash: str | None, tree: str, created_at: datetime, title: str | None) -> str:
     return sha256_hex(canonical_json({
-        "v": SCHEMA_VERSION, "lab_id": lab_id, "parent": parent_commit_hash, "tree": tree,
+        "v": v, "lab_id": lab_id, "parent": parent_commit_hash, "tree": tree,
         "created_at": format_ts(created_at), "title": title,
     }))

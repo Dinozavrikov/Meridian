@@ -21,7 +21,7 @@ async def _fork_child(parent_cp_id: int, other_lab_id: int) -> int:
         child = LabCheckpoint(
             lab_id=other_lab_id, parent_id=parent.id, parent_commit_hash=parent.commit_hash, schema_version=SCHEMA_VERSION,
             tree_hash=tree, item_count=0, blob_bytes=0, created_at=now, title=None,
-            commit_hash=commit_hash(lab_id=other_lab_id, parent_commit_hash=parent.commit_hash, tree=tree,
+            commit_hash=commit_hash(v=SCHEMA_VERSION, lab_id=other_lab_id, parent_commit_hash=parent.commit_hash, tree=tree,
                                     created_at=now, title=None))
         db.add(child)
         await db.commit()

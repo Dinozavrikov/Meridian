@@ -8,6 +8,10 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Fixed
+
+- Проверка снимка: `verify_checkpoint` пересчитывает `commit_hash` с версией из колонки `schema_version` самого снимка, а не с глобальной константы `SCHEMA_VERSION`, так старые снимки остаются проверяемыми после повышения версии формата. `commit_hash` принимает `v` обязательным именованным аргументом без значения по умолчанию.
+
 ## [0.29.0] - 2026-12-10
 
 ### Added

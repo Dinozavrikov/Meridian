@@ -17,7 +17,11 @@ purge, удаление лабы) должна копия, а не ссылка.
 
 ## Хеши (формат v1, services/checkpoint_hash.py)
 `item_hash` = sha256(canonical{kind,key,data,blob}); `tree_hash` = sha256 от отсортированных строк
-`object_key\titem_hash`; `commit_hash` = sha256(canonical{v,lab_id,parent,tree,created_at,title}). Родитель
+`object_key\titem_hash`; `commit_hash` = sha256(canonical{v,lab_id,parent,tree,created_at,title}). `v` — версия
+формата: при создании снимка берется из константы `SCHEMA_VERSION` (`services/checkpoint_hash.py`), а при проверке —
+из сохраненной колонки `schema_version` этого же снимка (`lab_checkpoints.verify_checkpoint`), так что снимки,
+сделанные под старую версию, остаются проверяемыми после повышения константы. `tree_hash` и листья внешнего якоря
+версии не содержат — она попадает только в `commit_hash`. Родитель
 входит в хеш: правка старого снимка ломает проверку следующих. Время — `timestamptz` из БД (`now()` в
 транзакции снимка). `GET .../verify` и `lab_checkpoints.verify_checkpoint` пересчитывают хеши из базы.
 Хеш родителя берётся из `parent_commit_hash` самого снимка; если родитель на месте, `verify` дополнительно сверяет
