@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n/useT"
 import { ROLE_COLOR, ROLE_ORDER, roleLabel } from "@/lib/lab-roles"
 import { Avatar } from "@/components/ui/avatar"
 import { Select } from "@/components/ui/select"
+import { TAP } from "@/components/labs/lab-checkpoints-style"
 
 type SortField = "name" | "role" | "score"
 
@@ -170,7 +171,7 @@ export function LabMembersTab({ labId, isOwner }: { labId: number; isOwner: bool
                   <button
                     onClick={(e) => { e.stopPropagation(); setRole.mutate({ userId: m.user_id, role: m.role === "admin" ? "member" : "admin" }) }}
                     disabled={setRole.isPending}
-                    style={{ fontSize: 10, color: v2.t3, background: "transparent", border: "none", cursor: "pointer", textDecorationLine: "underline", textDecorationStyle: "dotted", textAlign: "right" }}>
+                    style={{ ...TAP, fontSize: 10, color: v2.t3, background: "transparent", border: "none", cursor: "pointer", textDecorationLine: "underline", textDecorationStyle: "dotted", textAlign: "right" }}>
                     {m.role === "admin" ? t("labsPage.revokeAdminButton") : t("labsPage.makeAdminButton")}
                   </button>
                 ) : (

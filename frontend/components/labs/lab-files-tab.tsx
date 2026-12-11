@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/useT"
 import { useStore } from "@/lib/store"
 import { theme, v2, typeColor, formatEntityStamp } from "@/lib/theme"
 import { formatFileSize } from "@/lib/attachments"
-import { LC_CSS, card, chip, muted } from "@/components/labs/lab-checkpoints-style"
+import { LC_CSS, TAP, card, chip, muted } from "@/components/labs/lab-checkpoints-style"
 import { labFilesApi, labFilesKey, type LabFile } from "@/lib/lab-files-api"
 import { entityFilesHref, fileHref, filterLabFiles, groupByEntity, thumbSrc, typeCounts } from "@/lib/lab-files-view"
 import { TYPE_PLURAL_KEYS, typeLabel } from "@/lib/lab-checkpoints-view"
@@ -42,7 +42,7 @@ export function LabFilesTab({ labId }: { labId: number }) {
     const href = entityFilesHref(f)
     const color = (typeColor as unknown as Record<string, string>)[f.entity_type] ?? v2.t2
     const label = `${typeLabel(t, f.entity_type)} · ${f.entity_title || `#${f.entity_id}`}`
-    const style: CSSProperties = { ...chip, color, maxWidth: "100%", minWidth: 0, textDecoration: "none" }
+    const style: CSSProperties = { ...chip, color, maxWidth: "100%", textDecoration: "none", ...TAP }
     const text = <span style={ellipsis}>{label}</span>
     return href
       ? <Link href={href} title={t("labFiles.row.toEntity")} style={style}>{text}</Link>
@@ -76,8 +76,8 @@ export function LabFilesTab({ labId }: { labId: number }) {
         </div>
         {withEntity && <div style={{ maxWidth: "100%", minWidth: 0, display: "flex" }}>{entityChip(f)}</div>}
         {href && (f.kind === "image"
-          ? <a className="lc-link" href={href} target="_blank" rel="noopener noreferrer"><ExternalLink size={12} />{t("labFiles.row.open")}</a>
-          : <a className="lc-link" href={href} download><Download size={12} />{t("labFiles.row.download")}</a>)}
+          ? <a className="lc-link" style={TAP} href={href} target="_blank" rel="noopener noreferrer"><ExternalLink size={12} />{t("labFiles.row.open")}</a>
+          : <a className="lc-link" style={TAP} href={href} download><Download size={12} />{t("labFiles.row.download")}</a>)}
       </div>
     )
   }
@@ -100,7 +100,7 @@ export function LabFilesTab({ labId }: { labId: number }) {
       {q.isError && (
         <div style={muted}>
           {t("labFiles.loadError")}{" "}
-          <button type="button" className="lc-link" onClick={() => q.refetch()}>{t("labFiles.retry")}</button>
+          <button type="button" className="lc-link" style={TAP} onClick={() => q.refetch()}>{t("labFiles.retry")}</button>
         </div>
       )}
       {noFiles && <div style={{ ...muted, maxWidth: 560 }}>{t("labFiles.empty")}</div>}
