@@ -1,12 +1,12 @@
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone, timedelta
+from datetime import timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 import os
-from app.services.fork_updates_mail import send_fork_update_emails
 from app.core.config import settings
 from app.services.ai import AIUnavailable
 from app.api.v1 import fork_merge_api
@@ -14,6 +14,60 @@ from app.api.v1 import notifications
 from app.api.v1 import scales, auth, observations, hypotheses, predictions, worldview, questions, tasks, graph, stats, search, labs, feed, sources, all_sources, comments, users, messages, global_graph, presence, i18n, images, attachments, contradictions, results, entity_stage, entity_visibility, entity_competing, entity_field_link, link_batch, entity_preview, undo, lab_checkpoints, maturity_model, privacy_facts
 
 scheduler = AsyncIOScheduler()
+
+# Утвержденное расписание планировщика (UTC). Ключ — id джоба, значение —
+# часы и минуты срабатывания. run_anchor_upgrade запускается четыре раза в
+# сутки (часы через запятую), остальные — один раз в сутки. Часы и минуты
+# берутся только из этого словаря.
+SCHEDULE_UTC: dict[str, dict[str, int | str]] = {
+    "prediction_reminders": {"hour": 6, "minute": 0},
+    "fork_update_emails": {"hour": 6, "minute": 5},
+    "contradiction_recheck": {"hour": 3, "minute": 0},
+    "attachment_gc": {"hour": 3, "minute": 10},
+    "attachment_version_gc": {"hour": 3, "minute": 20},
+    "checkpoint_blob_gc": {"hour": 3, "minute": 30},
+    "checkpoint_anchor": {"hour": 3, "minute": 40},
+    "checkpoint_anchor_upgrade": {"hour": "1,7,13,19", "minute": 15},
+}
+
+
+def setup_scheduler_jobs(scheduler: AsyncIOScheduler) -> None:
+    """Регистрирует джобы планировщика по утвержденному расписанию (UTC).
+
+    Только cron: нет interval, нет next_run_time (первое срабатывание —
+    следующее по cron после старта). misfire_grace_time=600, coalesce=True,
+    max_instances=1.
+    """
+    from app.services.prediction_reminders import send_due_prediction_reminders
+    from app.services.contradiction_recheck import run_delayed_recheck
+    from app.services.attachment_gc import run_attachment_gc, run_attachment_version_gc
+    from app.services.checkpoint_gc import run_checkpoint_blob_gc
+    from app.services.checkpoint_anchor import run_anchor_round, run_anchor_upgrade
+    from app.services.fork_updates_mail import send_fork_update_emails
+
+    jobs = [
+        (send_due_prediction_reminders, "prediction_reminders"),
+        (send_fork_update_emails, "fork_update_emails"),
+        (run_delayed_recheck, "contradiction_recheck"),
+        (run_attachment_gc, "attachment_gc"),
+        (run_attachment_version_gc, "attachment_version_gc"),
+        (run_checkpoint_blob_gc, "checkpoint_blob_gc"),
+        (run_anchor_round, "checkpoint_anchor"),
+        (run_anchor_upgrade, "checkpoint_anchor_upgrade"),
+    ]
+    for func, job_id in jobs:
+        spec = SCHEDULE_UTC[job_id]
+        trigger = CronTrigger(
+            hour=spec["hour"], minute=spec["minute"], second=0, timezone=timezone.utc
+        )
+        scheduler.add_job(
+            func,
+            trigger,
+            id=job_id,
+            misfire_grace_time=600,
+            coalesce=True,
+            max_instances=1,
+        )
 
 
 @asynccontextmanager
@@ -25,25 +79,7 @@ async def lifespan(app: FastAPI):
     # появиться при рестарте контейнера без соответствующей миграции.
     from app.core.config import log_config_warnings
     log_config_warnings()
-    from app.services.prediction_reminders import send_due_prediction_reminders
-    from app.services.contradiction_recheck import run_delayed_recheck
-    from app.services.attachment_gc import run_attachment_gc, run_attachment_version_gc
-    from app.services.checkpoint_gc import run_checkpoint_blob_gc
-    from app.services.checkpoint_anchor import run_anchor_round, run_anchor_upgrade
-    # next_run_time сдвинут на +hours от старта: без этого APScheduler
-    # запускает первую итерацию IntervalTrigger немедленно при каждом
-    # рестарте бэкенда — при дневном деплое это означало бы мгновенную
-    # рассылку писем-напоминаний по уже просроченным прогнозам, а не
-    # ожидание штатного 24-часового цикла.
-    first_run = datetime.now(timezone.utc) + timedelta(hours=24)
-    scheduler.add_job(send_due_prediction_reminders, "interval", hours=24, id="prediction_reminders", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(send_fork_update_emails, "interval", hours=24, id="fork_update_emails", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(run_delayed_recheck, "interval", hours=24, id="contradiction_recheck", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(run_attachment_gc, "interval", hours=24, id="attachment_gc", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(run_attachment_version_gc, "interval", hours=24, id="attachment_version_gc", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(run_checkpoint_blob_gc, "interval", hours=24, id="checkpoint_blob_gc", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(run_anchor_round, "interval", hours=24, id="checkpoint_anchor", next_run_time=first_run, max_instances=1, coalesce=True)
-    scheduler.add_job(run_anchor_upgrade, "interval", hours=6, id="checkpoint_anchor_upgrade", next_run_time=first_run, max_instances=1, coalesce=True)
+    setup_scheduler_jobs(scheduler)
     scheduler.start()
     # После смены модели эмбеддингов старые векторы не участвуют в поиске — покажем это в логе при старте.
     from app.services.embeddings import log_stale_embeddings

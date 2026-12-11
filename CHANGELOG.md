@@ -8,6 +8,12 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+### Fixed
+
+- Scheduled jobs (daily reminders, garbage collection, snapshot anchoring) now run at fixed UTC times. Previously every backend restart postponed them by 24 hours, so frequent deployments could stop them from ever running. The anchor upgrade now runs every six hours at a fixed time.
+- Deleting an account now also removes the user's avatar file from disk.
+- Role and file links in the lab members and files tabs are now large enough to tap on a phone (at least 24 px).
+
 ## [0.29.1] - 2026-12-11
 
 ### Fixed

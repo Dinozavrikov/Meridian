@@ -151,7 +151,10 @@ Local Ollama only. Without it, app runs, AI features unavailable.
 
 ### 3.9 Background tasks
 
-1. **APScheduler in-process** (5 jobs, `+24h` initial, `coalesce=True`): reminders, recheck enqueue, attachment GC, version GC, checkpoint blob GC.
+1. **APScheduler in-process.** Every job is a `CronTrigger` in UTC taken from one constant, `SCHEDULE_UTC` in `app/main.py`, and registered by `setup_scheduler_jobs` (`misfire_grace_time=600`, `coalesce=True`, `max_instances=1`). There is no `interval` trigger and no `next_run_time`, so the schedule does not depend on when the backend started or how often it is redeployed.
+   - Daily: `run_delayed_recheck` (enqueue only) 03:00, `run_attachment_gc` 03:10, `run_attachment_version_gc` 03:20, `run_checkpoint_blob_gc` 03:30, `run_anchor_round` 03:40, `send_due_prediction_reminders` 06:00, `send_fork_update_emails` 06:05.
+   - Every six hours: `run_anchor_upgrade` at 01:15, 07:15, 13:15 and 19:15.
+   - Limitation: APScheduler keeps no run history. A restart at the exact moment a job fires loses that run; it waits for the next scheduled time (the next day for daily jobs, at most six hours for the anchor upgrade). The jobs are idempotent, so a lost run is only a delay.
 2. **`recheck-worker`**: Redis `BLPOP` on `recheck:queue`, 60s timeout, daily `purge_dead_sessions`, SIGTERM handling.
 
 ### 3.10 Database migrations
