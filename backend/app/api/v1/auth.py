@@ -564,6 +564,7 @@ async def delete_account(body: AccountDelete, user: User = Depends(get_current_u
     from app.models.i18n import ContentTranslation
     from app.services.attachment_storage import resolve_attachment_path
     from app.services.image_processing import resolve_image_path
+    from app.api.v1.users import resolve_avatar_path
 
     # 409 — владелец лабы с другими участниками: отказ без каких-либо записей
     # (ни строк, ни файлов). Транзакция не затрагивается.
@@ -630,6 +631,14 @@ async def delete_account(body: AccountDelete, user: User = Depends(get_current_u
                 pending_files.append(resolve_image_path(fn))
             except ValueError:
                 pass
+
+    # Аватар пользователя (uploads/avatars/{filename}) — стирается после коммита
+    # вместе с остальными файлами, только внутри каталога uploads/avatars.
+    if user.avatar_url:
+        try:
+            pending_files.append(resolve_avatar_path(user.avatar_url))
+        except ValueError:
+            pass
 
     await db.execute(sa_delete(EntityAttachment).where(EntityAttachment.user_id == user_id))
     await db.execute(sa_delete(EntityImage).where(EntityImage.user_id == user_id))

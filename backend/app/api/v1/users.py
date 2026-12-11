@@ -356,6 +356,17 @@ ALLOWED_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_AVATAR_SIZE = 5 * 1024 * 1024  # 5MB
 
 
+def resolve_avatar_path(avatar_url: str) -> str:
+    """Безопасный путь к файлу аватара на диске по avatar_url из БД
+    (defense in depth: не допускаем выхода из uploads/avatars)."""
+    if not avatar_url or not avatar_url.startswith("/api/uploads/avatars/"):
+        raise ValueError("недопустимый avatar_url")
+    filename = avatar_url[len("/api/uploads/avatars/"):]
+    if not filename or filename in (".", "..") or os.path.basename(filename) != filename:
+        raise ValueError("недопустимое имя файла аватара")
+    return os.path.join(AVATAR_DIR, filename)
+
+
 @router.post("/me/avatar", response_model=UserOut)
 async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     if file.content_type not in ALLOWED_TYPES:

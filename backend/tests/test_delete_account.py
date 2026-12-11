@@ -261,3 +261,65 @@ async def test_delete_account_rollback_keeps_files(client, _tmp_dirs, monkeypatc
     assert os.path.exists(os.path.join(img_dir, "rb_full.webp"))
     assert os.path.exists(os.path.join(img_dir, "rb_thumb.webp"))
     monkeypatch.setattr(AsyncSession, "commit", real_commit)
+
+
+@pytest.mark.asyncio
+async def test_delete_account_removes_avatar(client, _tmp_dirs, monkeypatch):
+    """При удалении аккаунта файл аватара (uploads/avatars) стирается с диска
+    после коммита; аватар другого пользователя не пострадает."""
+    # Аватары — в отдельном временном каталоге (герметичность к ФС).
+    avatar_dir = _tmp_dirs / "avatars"
+    monkeypatch.setattr("app.api.v1.users.AVATAR_DIR", str(avatar_dir))
+
+    def _tiny_png() -> bytes:
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), (30, 120, 200)).save(buf, "PNG")
+        return buf.getvalue()
+
+    # A — аккаунт, который удаляем, с реальным аватаром на диске.
+    a = await create_test_user("delav_a", "pass12345")
+    await _login(client, a.username)
+    r = await client.post(
+        "/api/v1/users/me/avatar",
+        files={"file": ("a.png", _tiny_png(), "image/png")},
+    )
+    assert r.status_code == 200, r.text
+    avatar_url_a = r.json()["avatar_url"]
+    filename_a = avatar_url_a.rsplit("/", 1)[-1]
+    disk_path_a = os.path.join(avatar_dir, filename_a)
+    assert os.path.exists(disk_path_a), "аватар A должен быть на диске до удаления"
+
+    # B — другой пользователь со своим аватаром; должен остаться цел.
+    b = await create_test_user("delav_b", "pass12345")
+    await _login(client, b.username)
+    r = await client.post(
+        "/api/v1/users/me/avatar",
+        files={"file": ("b.png", _tiny_png(), "image/png")},
+    )
+    assert r.status_code == 200, r.text
+    avatar_url_b = r.json()["avatar_url"]
+    filename_b = avatar_url_b.rsplit("/", 1)[-1]
+    disk_path_b = os.path.join(avatar_dir, filename_b)
+    assert os.path.exists(disk_path_b), "аватар B должен быть на диске"
+
+    # Удаление аккаунта A.
+    await _login(client, a.username)
+    r = await client.request("DELETE", "/api/v1/auth/me", json={"password": "pass12345"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"ok": True}
+
+    # Сессия мертва.
+    assert (await client.get("/api/v1/auth/me")).status_code == 401
+
+    # Аватар A стёрт с диска, аватар B цел.
+    assert not os.path.exists(disk_path_a), "файл аватара A должен быть стерт с диска"
+    assert os.path.exists(disk_path_b), "файл аватара B должен остаться на диске"
+
+    # Аккаунт B цел: аватар в ответе указывает на существующий файл.
+    await _login(client, b.username)
+    r = await client.get("/api/v1/auth/me")
+    assert r.status_code == 200, r.text
+    assert r.json()["avatar_url"] == avatar_url_b
+    assert os.path.exists(disk_path_b)
