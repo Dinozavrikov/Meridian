@@ -8,6 +8,8 @@ The project is under active development: some features are unfinished and may no
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-12
+
 ### Fixed
 
 - Scheduled jobs (daily reminders, garbage collection, snapshot anchoring) now run at fixed UTC times. Previously every backend restart postponed them by 24 hours, so frequent deployments could stop them from ever running. The anchor upgrade now runs every six hours at a fixed time.
